@@ -1,5 +1,6 @@
-const fs = require('fs')
+const fsPromises = require('fs/promises')
 const path = require('path')
+const logger = require('../../lib/logger')
 const { paramAsBoolean } = require('../../lib/utils/parse-query-params')
 const dbAsync = require('../../lib/db/db-async')
 const { EDDATA_CACHE_DIR, DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE } = require('../../lib/consts')
@@ -19,47 +20,29 @@ const MAX_COMMODITY_SORTED_RESULTS = 500
 const MAX_COMMODITY_SEARCH_DISTANCE = 1000
 
 module.exports = (router) => {
-  // Get all commodities (with and without /api prefix)
-  router.get('/api/v2/commodities', async (ctx, next) => {
+  const getAllCommodities = async (ctx) => {
     try {
-      if (!fs.existsSync(COMMODITIES_REPORT)) {
-        console.warn('⚠️  Commodities report not found')
-        ctx.status = 200
-        ctx.body = { commodities: [], status: 'unavailable', message: 'Commodities data temporarily unavailable' }
-        return
-      }
-      const data = fs.readFileSync(COMMODITIES_REPORT, 'utf8')
+      const data = await fsPromises.readFile(COMMODITIES_REPORT, 'utf8')
       const parsed = JSON.parse(data)
       ctx.body = parsed.commodities || []
     } catch (e) {
-      console.warn('⚠️  Commodities data unavailable:', e.message)
-      ctx.status = 200
-      ctx.body = { commodities: [], status: 'unavailable', message: 'Commodities data temporarily unavailable' }
-    }
-  })
-  router.get('/v2/commodities', async (ctx, next) => {
-    try {
-      if (!fs.existsSync(COMMODITIES_REPORT)) {
-        console.warn('⚠️  Commodities report not found')
-        ctx.status = 200
-        ctx.body = { commodities: [], status: 'unavailable', message: 'Commodities data temporarily unavailable' }
-        return
+      if (e.code === 'ENOENT') {
+        logger.warn('Commodities report not found')
+      } else {
+        logger.warn({ err: e }, 'Commodities data unavailable')
       }
-      const data = fs.readFileSync(COMMODITIES_REPORT, 'utf8')
-      const parsed = JSON.parse(data)
-      ctx.body = parsed.commodities || []
-    } catch (e) {
-      console.warn('⚠️  Commodities data unavailable:', e.message)
       ctx.status = 200
       ctx.body = { commodities: [], status: 'unavailable', message: 'Commodities data temporarily unavailable' }
     }
-  })
+  }
 
-  // Get specific commodity by name (with and without /api prefix)
-  router.get('/api/v2/commodity/name/:commodityName', async (ctx, next) => {
+  // Get all commodities (with and without /api prefix)
+  router.get('/api/v2/commodities', getAllCommodities)
+  router.get('/v2/commodities', getAllCommodities)
+
+  const getCommodityByName = async (ctx) => {
     try {
       let { commodityName } = ctx.params
-      // Enhanced input validation and sanitization
       if (!commodityName || typeof commodityName !== 'string') {
         return NotFoundResponse(ctx, 'Invalid commodity name')
       }
@@ -68,11 +51,13 @@ module.exports = (router) => {
         return NotFoundResponse(ctx, 'Commodity name invalid length')
       }
       const pathToFile = path.join(EDDATA_CACHE_DIR, 'commodities', commodityName, `${commodityName}.json`)
-      if (!fs.existsSync(pathToFile)) return NotFoundResponse(ctx, 'Commodity not found')
-      const data = fs.readFileSync(pathToFile, 'utf8')
+      const data = await fsPromises.readFile(pathToFile, 'utf8')
       ctx.body = JSON.parse(data)
     } catch (error) {
-      console.warn('⚠️  Commodity detail unavailable:', error.message)
+      if (error.code === 'ENOENT') {
+        return NotFoundResponse(ctx, 'Commodity not found')
+      }
+      logger.warn({ err: error }, 'Commodity detail unavailable')
       ctx.status = 200
       ctx.body = {
         commodityName: ctx.params.commodityName,
@@ -80,25 +65,11 @@ module.exports = (router) => {
         message: 'Commodity details temporarily unavailable'
       }
     }
-  })
-  router.get('/v2/commodity/name/:commodityName', async (ctx, next) => {
-    try {
-      let { commodityName } = ctx.params
-      commodityName = commodityName.trim().toLowerCase().replace(/[^a-zA-Z0-9]/g, '')
-      const pathToFile = path.join(EDDATA_CACHE_DIR, 'commodities', `${commodityName}`, `${commodityName}.json`)
-      if (!fs.existsSync(pathToFile)) return NotFoundResponse(ctx, 'Commodity not found')
-      const data = fs.readFileSync(pathToFile, 'utf8')
-      ctx.body = JSON.parse(data)
-    } catch (error) {
-      console.warn('⚠️  Commodity detail unavailable:', error.message)
-      ctx.status = 200
-      ctx.body = {
-        commodityName: ctx.params.commodityName,
-        status: 'unavailable',
-        message: 'Commodity details temporarily unavailable'
-      }
-    }
-  })
+  }
+
+  // Get specific commodity by name (with and without /api prefix)
+  router.get('/api/v2/commodity/name/:commodityName', getCommodityByName)
+  router.get('/v2/commodity/name/:commodityName', getCommodityByName)
 
   // Commodity imports handler (shared logic for both routes)
   const commodityImportsHandler = async (ctx, next) => {

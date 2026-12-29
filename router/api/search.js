@@ -2,8 +2,8 @@ const dbAsync = require('../../lib/db/db-async')
 const { safeParseProhibited } = require('../../lib/utils/safe-json')
 
 module.exports = (router) => {
-  // Search systems by name (with /api prefix)
-  router.get('/api/v2/search/system/name/:systemName', async (ctx, next) => {
+  // Shared single-query system search (eliminates N+1 ambiguity lookups)
+  const searchSystemsByName = async (ctx) => {
     const { systemName } = ctx.params
     if (systemName.length < 1) {
       ctx.status = 406
@@ -13,50 +13,28 @@ module.exports = (router) => {
       }
       return null
     }
-    const systems = await dbAsync.all('SELECT * FROM systems.systems WHERE systemName LIKE @systemName LIMIT 25', { systemName: `${systemName}%` })
+    const rows = await dbAsync.all(`
+      SELECT
+        s.*,
+        EXISTS (
+          SELECT 1
+          FROM systems.systems s2
+          WHERE s2.systemName = s.systemName COLLATE NOCASE
+            AND s2.systemAddress != s.systemAddress
+        ) AS _ambiguous
+      FROM systems.systems s
+      WHERE s.systemName LIKE @systemName
+      LIMIT 25
+    `, { systemName: `${systemName}%` })
 
-    // If there are other systems with the same name, flag that in the response
-    for (const system of systems) {
-      const similarlyNamedSystems = await dbAsync
-        .all('SELECT * FROM systems.systems WHERE systemName = @systemName COLLATE NOCASE AND systemAddress != @systemAddress', {
-          systemName: system.systemName,
-          systemAddress: system.systemAddress
-        })
-      if (similarlyNamedSystems?.length > 0) {
-        system.ambiguous = true
-      }
-    }
+    ctx.body = rows.map(({ _ambiguous, ...system }) => (
+      _ambiguous ? { ...system, ambiguous: true } : system
+    ))
+  }
 
-    ctx.body = systems
-  })
-
-  // Search systems by name (without /api prefix)
-  router.get('/v2/search/system/name/:systemName', async (ctx, next) => {
-    const { systemName } = ctx.params
-    if (systemName.length < 1) {
-      ctx.status = 406
-      ctx.body = {
-        error: 'System name too short',
-        message: 'Searching for a system by name requires at least 1 character'
-      }
-      return null
-    }
-    const systems = await dbAsync.all('SELECT * FROM systems.systems WHERE systemName LIKE @systemName LIMIT 25', { systemName: `${systemName}%` })
-
-    // If there are other systems with the same name, flag that in the response
-    for (const system of systems) {
-      const similarlyNamedSystems = await dbAsync
-        .all('SELECT * FROM systems.systems WHERE systemName = @systemName COLLATE NOCASE AND systemAddress != @systemAddress', {
-          systemName: system.systemName,
-          systemAddress: system.systemAddress
-        })
-      if (similarlyNamedSystems?.length > 0) {
-        system.ambiguous = true
-      }
-    }
-
-    ctx.body = systems
-  })
+  // Search systems by name (with and without /api prefix)
+  router.get('/api/v2/search/system/name/:systemName', searchSystemsByName)
+  router.get('/v2/search/system/name/:systemName', searchSystemsByName)
 
   // Search stations by name (with /api prefix)
   router.get('/api/v2/search/station/name/:stationName', async (ctx, next) => {

@@ -1,6 +1,6 @@
 {
   "name": "eddata-api",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "EDData API provides REST API access to Elite Dangerous data collected from EDDN",
   "main": "index.js",
   "scripts": {
@@ -10,7 +10,6 @@
     "lint": "npx standard",
     "lint:fix": "npx standard --fix",
     "test": "node --check index.js && node --check router/index.js && node --check lib/db/db-async.js && node --check lib/db/db-async-worker.js",
-    "stats": "node scripts/stats/database-stats.js",
     "docker:build": "bash scripts/build-docker.sh",
     "docker:logs": "docker compose logs -f"
   },
@@ -28,19 +27,17 @@
     "@koa/cors": "^5.0.0",
     "@koa/router": "^15.7.2",
     "better-sqlite3": "^13.2.0",
-    "cross-env": "^10.1.0",
     "dotenv": "^17.4.2",
     "koa": "^3.3.1",
-    "koa-bodyparser": "^4.4.1",
     "koa-compress": "^5.3.0",
     "koa-helmet": "^9.0.0",
-    "node-cron": "^4.7.0",
     "pino": "^10.4.0",
     "piscina": "^5.4.0",
     "rate-limiter-flexible": "^11.10.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {
+    "cross-env": "^10.1.0",
     "standard": "^17.1.2"
   },
   "engines": {

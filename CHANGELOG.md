@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security (1.4.2)
+- Redacted request headers in the global Koa error handler (`index.js`) so `Authorization`, `X-Admin-Token`, and `Cookie` headers are never leaked into container logs.
+- Removed unused `koa-bodyparser` middleware from the GET-only API server.
+
+### Changed (1.4.2)
+- Replaced blocking `fs.existsSync` / `fs.readFileSync` calls in `router/api/commodities.js` and `router/api/news.js` with async `fs/promises` reads and structured `pino` logging.
+- Eliminated the N+1 query loop in `/v2/search/system/name/:systemName` (`router/api/search.js`) using a single SQL `EXISTS` subquery.
+- Added a 3D coordinate bounding-box prefilter (`systemX`/`systemY`/`systemZ BETWEEN`) to nearby commodity import/export queries (`router/api/systems/commodity.js`) for faster queries as `trade.db` grows.
+- Removed unused dependencies (`node-cron`, `koa-bodyparser`), moved `cross-env` to `devDependencies`, and deleted obsolete legacy scripts (`lib/cron-tasks/*`, `lib/crawler.js`, `scripts/crawler.js`, `scripts/stats/database-stats.js`).
+
 ### Fixed (1.4.1)
 - Added Powerplay fields (`powerplayState`, `controllingPower`, `powers`) to `/v2/system/.../commodities`, `/commodities/imports`, and `/commodities/exports`.
 - Added `minLandingPadSize`, `stationType`, `limit` (`1..500`), `x`/`y`/`z` fallback coordinates, and `maxDaysAgo` (`default: 7, maximum: 14`) directly to market search path parameters in `lib/openapi.js`.

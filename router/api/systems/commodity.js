@@ -158,6 +158,9 @@ module.exports = (router) => {
         LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
       WHERE c.commodityName = @commodityName
         AND s.systemAddress != @systemAddress
+        AND s.systemX BETWEEN @minX AND @maxX
+        AND s.systemY BETWEEN @minY AND @maxY
+        AND s.systemZ BETWEEN @minZ AND @maxZ
         AND c.updatedAtDay > '${getISODate(`-${maxDaysAgo}`)}'
         AND distance <= @maxDistance
         ${filters.join(' ')}
@@ -167,6 +170,12 @@ module.exports = (router) => {
       systemX,
       systemY,
       systemZ,
+      minX: systemX - maxDistance,
+      maxX: systemX + maxDistance,
+      minY: systemY - maxDistance,
+      maxY: systemY + maxDistance,
+      minZ: systemZ - maxDistance,
+      maxZ: systemZ + maxDistance,
       systemAddress: system.systemAddress,
       maxDistance
     })
@@ -257,6 +266,9 @@ module.exports = (router) => {
         LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
       WHERE c.commodityName = @commodityName
         AND s.systemAddress != @systemAddress
+        AND s.systemX BETWEEN @minX AND @maxX
+        AND s.systemY BETWEEN @minY AND @maxY
+        AND s.systemZ BETWEEN @minZ AND @maxZ
         AND c.updatedAtDay > '${getISODate(`-${maxDaysAgo}`)}'
         AND distance <= @maxDistance
         ${filters.join(' ')}
@@ -266,6 +278,12 @@ module.exports = (router) => {
       systemX,
       systemY,
       systemZ,
+      minX: systemX - maxDistance,
+      maxX: systemX + maxDistance,
+      minY: systemY - maxDistance,
+      maxY: systemY + maxDistance,
+      minZ: systemZ - maxDistance,
+      maxZ: systemZ + maxDistance,
       systemAddress: system.systemAddress,
       maxDistance
     })

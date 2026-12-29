@@ -14,13 +14,11 @@ const {
   EDDATA_CACHE_DIR
 } = require('./lib/consts')
 
-console.log('Loading dependancies …')
+logger.info('Loading dependencies …')
 const process = require('process')
 const path = require('path')
-const fs = require('fs')
 const fsPromises = require('fs/promises')
 const Koa = require('koa')
-const koaBodyParser = require('koa-bodyparser')
 const koaCompress = require('koa-compress')
 const koaCors = require('@koa/cors')
 const helmet = require('koa-helmet')
@@ -28,14 +26,13 @@ const { RateLimiterMemory } = require('rate-limiter-flexible')
 
 const apiRateLimiter = new RateLimiterMemory({ points: 180, duration: 60 })
 
-console.log('Loading libraries …')
+logger.info('Loading libraries …')
 const router = require('./router')
 
 ;(async () => {
   // Start web service
-  console.log('Starting EDData API service')
+  logger.info('Starting EDData API service')
   const app = new Koa()
-  app.use(koaBodyParser())
   app.proxy = true // Proxy headers should be passed through
 
   // CORS configuration - allow configured origins (default: eddata.app)
@@ -85,16 +82,6 @@ const router = require('./router')
 
   app.use(koaCompress())
 
-  // Removing the robots.txt Disallow all config now the trade db and website
-  // have both been optimised. Will restore this if bot traffic seems to be
-  // impacting legitimate traffic again.
-  /*
-  router.get('/api/robots.txt', async (ctx) => {
-    ctx.type = 'text/plain'
-    ctx.body = 'User-agent: *\nDisallow: /*'
-  })
-  */
-
   router.get('/', async (ctx) => { ctx.body = await printStats() })
   router.get('/api', async (ctx) => { ctx.body = await printStats() })
 
@@ -106,16 +93,15 @@ const router = require('./router')
     ctx.redirect(newUrl)
   })
 
-  // Global error handler
+  // Global error handler (redact sensitive headers before logging)
   app.on('error', (err, ctx) => {
-    console.error('Application error:', err.message, err.stack)
-    if (ctx) {
-      console.error('Request details:', {
-        url: ctx.url,
-        method: ctx.method,
-        headers: ctx.headers
-      })
-    }
+    logger.error({
+      err,
+      url: ctx?.url,
+      method: ctx?.method,
+      status: ctx?.status,
+      userAgent: ctx?.headers?.['user-agent']
+    }, 'Application error')
   })
 
   // Error handling middleware for actual errors (500s) - must be BEFORE routes
@@ -123,7 +109,7 @@ const router = require('./router')
     try {
       await next()
     } catch (err) {
-      console.error('Request error:', err.message)
+      logger.error({ err, url: ctx.url, method: ctx.method }, 'Request error')
 
       // Return appropriate error status
       ctx.status = err.status || 500
@@ -143,19 +129,19 @@ const router = require('./router')
   app.use(router.allowedMethods())
 
   app.listen(EDDATA_API_LOCAL_PORT)
-  console.log(await printStats())
+  logger.info(await printStats())
 
-  console.log(`EDData API service started on port ${EDDATA_API_LOCAL_PORT}`)
-  console.log(`URL: ${EDDATA_API_BASE_URL}`)
+  logger.info(`EDData API service started on port ${EDDATA_API_LOCAL_PORT}`)
+  logger.info(`URL: ${EDDATA_API_BASE_URL}`)
 })()
 
-process.on('exit', () => console.log('Shutting down'))
+process.on('exit', () => logger.info('Shutting down'))
 
 process.on('uncaughtException', (e) => {
-  console.error('Uncaught exception:', e.message, e.stack)
+  logger.error({ err: e }, 'Uncaught exception')
   // Don't exit immediately, try to handle gracefully
   setTimeout(() => {
-    console.error('Forcing exit after uncaught exception')
+    logger.error('Forcing exit after uncaught exception')
     process.exit(1)
   }, 1000)
 })
@@ -167,12 +153,12 @@ process.on('unhandledRejection', (reason, promise) => {
 
 // Graceful shutdown handling
 process.on('SIGINT', () => {
-  console.log('\nReceived SIGINT. Graceful shutdown...')
+  logger.info('Received SIGINT. Graceful shutdown...')
   process.exit(0)
 })
 
 process.on('SIGTERM', () => {
-  console.log('\nReceived SIGTERM. Graceful shutdown...')
+  logger.info('Received SIGTERM. Graceful shutdown...')
   process.exit(0)
 })
 
@@ -181,13 +167,12 @@ async function printStats () {
   let stats = {}
 
   try {
-    await fsPromises.access(pathToStats, fs.constants.F_OK)
     const data = await fsPromises.readFile(pathToStats, 'utf8')
     stats = JSON.parse(data)
   } catch (error) {
     // File doesn't exist or can't be read, use empty stats
     if (error.code === 'ENOENT') {
-      console.warn('⚠️  Database stats not yet generated - waiting for collector')
+      logger.warn('Database stats not yet generated - waiting for collector')
     }
     stats = {}
   }
@@ -213,7 +198,7 @@ async function printStats () {
         'Waiting for eddata-collector to generate database statistics...\n' +
         'This is normal on first startup.')
   } catch (error) {
-    console.error('Error generating stats:', error)
+    logger.error({ err: error }, 'Error generating stats')
     return 'Error: Could not load stats'
   }
 }
