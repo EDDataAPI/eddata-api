@@ -1,31 +1,10 @@
 const Package = require('./package.json')
+const logger = require('./lib/logger')
 
-// Prepend time (HH:MM:SS) to all console output to improve logs and tracing
-const _origConsole = {
-  log: console.log.bind(console),
-  info: console.info.bind(console),
-  warn: console.warn.bind(console),
-  error: console.error.bind(console),
-  debug: console.debug ? console.debug.bind(console) : console.log.bind(console)
-}
-const _ts = () => new Date().toTimeString().substring(0, 8)
-for (const level of ['log', 'info', 'warn', 'error', 'debug']) {
-  console[level] = (...args) => {
-    const prefix = `[${_ts()}]`
-    if (args.length > 0 && typeof args[0] === 'string') {
-      args[0] = `${prefix} ${args[0]}`
-      _origConsole[level](...args)
-    } else {
-      _origConsole[level](prefix, ...args)
-    }
-  }
-}
+logger.info(`EDData API v${Package.version} starting`)
 
-console.log(`EDData API v${Package.version} starting`)
-console.log(_ts())
-
-// Initalise default value for env vars before other imports
-console.log('Configuring environment …')
+// Initialize default value for env vars before other imports
+logger.info('Configuring environment …')
 const {
   EDDATA_DOMAIN,
   EDDATA_ALLOWED_ORIGINS,
@@ -44,6 +23,10 @@ const Koa = require('koa')
 const koaBodyParser = require('koa-bodyparser')
 const koaCompress = require('koa-compress')
 const koaCors = require('@koa/cors')
+const helmet = require('koa-helmet')
+const { RateLimiterMemory } = require('rate-limiter-flexible')
+
+const apiRateLimiter = new RateLimiterMemory({ points: 180, duration: 60 })
 
 console.log('Loading libraries …')
 const router = require('./router')
@@ -77,14 +60,27 @@ const router = require('./router')
     maxAge: 86400
   }))
 
-  // Set default security & cache headers
+  // Security headers via koa-helmet & cache headers
+  app.use(helmet())
   app.use((ctx, next) => {
     ctx.set('EDData-API-Version', `${Package.version}`)
-    ctx.set('X-Content-Type-Options', 'nosniff')
-    ctx.set('X-Frame-Options', 'DENY')
-    ctx.set('Referrer-Policy', 'no-referrer')
     ctx.set('Cache-Control', EDDATA_API_DEFAULT_CACHE_CONTROL)
     return next()
+  })
+
+  // Global IP rate limiting via rate-limiter-flexible (skip health endpoints)
+  app.use(async (ctx, next) => {
+    if (!ctx.path.endsWith('/health')) {
+      try {
+        await apiRateLimiter.consume(ctx.ip)
+      } catch (rateLimitErr) {
+        ctx.set('Retry-After', String(Math.ceil((rateLimitErr.msBeforeNext || 1000) / 1000)))
+        ctx.status = 429
+        ctx.body = { status: 'rate_limited', message: 'Too many requests' }
+        return
+      }
+    }
+    await next()
   })
 
   app.use(koaCompress())

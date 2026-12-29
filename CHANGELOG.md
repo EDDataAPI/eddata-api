@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (1.2.0)
+- Replaced custom `console` timestamp monkey-patching with `pino` structured logging (`lib/logger.js`).
+- Replaced custom worker-thread queue in `lib/db/db-async.js` & `lib/db/db-async-worker.js` with `piscina` thread pool.
+- Replaced `axios` in `lib/edsm.js` and raw `http.request` in `router/index.js` with native `fetch` + `AbortSignal.timeout()`.
+- Replaced manual HTTP security headers with `koa-helmet` and added per-IP rate limiting via `rate-limiter-flexible` (`RateLimiterMemory`).
+
 ### Changed
 - Switched default domain configuration and CORS allowlist to `eddata.app` (`api.eddata.app`).
 - Reduced SQLite worker pool (`EDDATA_DB_WORKERS`, default 2, max 4) and tuned per-worker SQLite cache (`16MB`), `temp_store = FILE`, and `mmap_size` (`128MB`) for 8GB RAM servers.

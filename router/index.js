@@ -185,40 +185,18 @@ const refreshStatsHandler = async (ctx, next) => {
   console.log(`Stats refresh requested via API - forwarding to ${collectorHost}:${collectorPort}`)
 
   try {
-    const http = require('http')
-
-    await new Promise((resolve, reject) => {
-      const options = {
-        hostname: collectorHost,
-        port: collectorPort,
-        path: '/refresh-stats',
-        method: 'POST',
-        timeout: 5000,
-        headers: {
-          Authorization: `Bearer ${EDDATA_ADMIN_TOKEN}`
-        }
+    const collectorUrl = `http://${collectorHost}:${collectorPort}/refresh-stats`
+    const response = await fetch(collectorUrl, {
+      method: 'POST',
+      signal: AbortSignal.timeout(5000),
+      headers: {
+        Authorization: `Bearer ${EDDATA_ADMIN_TOKEN}`
       }
-
-      const req = http.request(options, (res) => {
-        let data = ''
-        res.on('data', (chunk) => { data += chunk })
-        res.on('end', () => {
-          if (res.statusCode === 200 || res.statusCode === 202) {
-            resolve(data)
-          } else {
-            reject(new Error(`Collector returned status ${res.statusCode}`))
-          }
-        })
-      })
-
-      req.on('error', reject)
-      req.on('timeout', () => {
-        req.destroy()
-        reject(new Error('Timeout'))
-      })
-
-      req.end()
     })
+
+    if (response.status !== 200 && response.status !== 202) {
+      throw new Error(`Collector returned status ${response.status}`)
+    }
 
     ctx.status = 202
     ctx.body = {
