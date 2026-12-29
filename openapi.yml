@@ -12,9 +12,9 @@ info:
     
     **Related Services:**
     - [EDData Collector](https://github.com/EDDataAPI/eddata-collector) - Data collection from EDDN
-    - [EDData Web](https://github.com/EDDataAPI/eddata-web) - Web interface
+    - [EDData Web](https://github.com/EDDataAPI/eddata-www) - Web interface
     - [EDData Auth](https://github.com/EDDataAPI/eddata-auth) - Authentication service
-  version: 1.0.0
+  version: 1.3.1
   contact:
     name: EDData API Support
     url: https://github.com/EDDataAPI/eddata-api

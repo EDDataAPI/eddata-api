@@ -3,6 +3,7 @@ const path = require('path')
 const fsPromises = require('fs/promises')
 const KoaRouter = require('@koa/router')
 const Package = require('../package.json')
+const { getOpenApiJson, getOpenApiYaml } = require('../lib/openapi')
 
 const {
   EDDATA_DOMAIN,
@@ -54,7 +55,9 @@ const endpointsHandler = (ctx, next) => {
       { method: 'GET', path: '/v2/stats/database/size', description: 'Database size information' },
       { method: 'GET', path: '/v2/stats/database/tables', description: 'Table-level statistics' },
       { method: 'GET', path: '/v2/endpoints', description: 'List all available endpoints' },
-      { method: 'GET', path: '/api/endpoints', description: 'List all available endpoints (legacy)' }
+      { method: 'GET', path: '/api/endpoints', description: 'List all available endpoints (legacy)' },
+      { method: 'GET', path: '/openapi.json', description: 'Machine-readable OpenAPI 3.1.0 specification (JSON)' },
+      { method: 'GET', path: '/openapi.yaml', description: 'Machine-readable OpenAPI 3.1.0 specification (YAML)' }
     ],
     news: [
       { method: 'GET', path: '/v2/news/galnet', description: 'Latest Galnet news articles' },
@@ -113,6 +116,21 @@ const endpointsHandler = (ctx, next) => {
 router.get('/api/v2/endpoints', endpointsHandler)
 router.get('/v2/endpoints', endpointsHandler)
 router.get('/api/endpoints', endpointsHandler)
+
+const openApiJsonHandler = (ctx) => {
+  ctx.set('Content-Type', 'application/openapi+json; charset=utf-8')
+  ctx.body = getOpenApiJson()
+}
+
+const openApiYamlHandler = (ctx) => {
+  ctx.set('Content-Type', 'application/yaml; charset=utf-8')
+  ctx.body = getOpenApiYaml()
+}
+
+router.get('/openapi.json', openApiJsonHandler)
+router.get('/api/openapi.json', openApiJsonHandler)
+router.get('/openapi.yaml', openApiYamlHandler)
+router.get('/api/openapi.yaml', openApiYamlHandler)
 
 // Stats endpoint (with and without /api prefix)
 const statsHandler = async (ctx, next) => {

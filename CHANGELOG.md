@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.3.1)
+- Exposed machine-readable OpenAPI 3.1.0 specification at `GET /openapi.json`, `GET /api/openapi.json`, `GET /openapi.yaml`, and `GET /api/openapi.yaml` powered by `yaml` (`lib/openapi.js`), dynamically reflecting live API version and domain.
+
 ### Fixed (1.3.0)
 - Fixed `/v2/systems/top` querying 4 non-existent `systems.db` columns (`primaryStar`, `allegiance`, `government`, `population`).
 - Fixed `/api/v2/stats/stations/types` and `/api/v2/stats/stations/economies` missing `stations.` schema prefix (`FROM stations.stations`) and added `/v2/stats/stations/*` aliases.
