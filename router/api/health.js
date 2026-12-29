@@ -1,4 +1,5 @@
 const dbAsync = require('../../lib/db/db-async')
+const Package = require('../../package.json')
 
 module.exports = (router) => {
   // Simple health check endpoint (no DB queries to avoid crashes)
@@ -9,7 +10,7 @@ module.exports = (router) => {
         status: 'healthy',
         timestamp: new Date().toISOString(),
         uptime: Math.floor(process.uptime()),
-        version: '1.0.0'
+        version: Package.version
       }
     } catch (error) {
       console.error('❌ Health check failed:', error.message)
@@ -30,7 +31,7 @@ module.exports = (router) => {
         status: 'ok',
         timestamp: new Date().toISOString(),
         uptime: Math.floor(process.uptime()),
-        version: '1.0.0'
+        version: Package.version
       }
     } catch (error) {
       console.error('❌ Status check failed:', error.message)
