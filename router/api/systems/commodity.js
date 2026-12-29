@@ -12,6 +12,7 @@ const {
   COMMODITY_IMPORT_SORT_OPTIONS
 } = require('../../../lib/consts')
 const { getSystem } = require('../../../lib/utils/get-system')
+const { safeParseProhibited, parsePositiveInt } = require('../../../lib/utils/safe-json')
 
 module.exports = (router) => {
   // Helper function to register routes with and without /api prefix
@@ -69,7 +70,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: commodity.prohibited ? JSON.parse(commodity.prohibited) : null
+      prohibited: safeParseProhibited(commodity.prohibited)
     }))
 
     ctx.body = parsedCommodities
@@ -100,8 +101,8 @@ module.exports = (router) => {
     const orderBy = COMMODITY_IMPORT_SORT_OPTIONS[sort] ? COMMODITY_IMPORT_SORT_OPTIONS[sort] : COMMODITY_IMPORT_SORT_OPTIONS.price
 
     const filters = [
-      `AND (c.demand >= ${parseInt(minVolume)} OR c.demand = 0)`, // Zero is infinite demand
-      `AND c.sellPrice >= ${parseInt(minPrice)}`
+      `AND (c.demand >= ${parsePositiveInt(minVolume, 1)} OR c.demand = 0)`, // Zero is infinite demand
+      `AND c.sellPrice >= ${parsePositiveInt(minPrice, 1)}`
     ]
 
     if (fleetCarriers !== null) {
@@ -155,7 +156,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: commodity.prohibited ? JSON.parse(commodity.prohibited) : null
+      prohibited: safeParseProhibited(commodity.prohibited)
     }))
 
     ctx.body = parsedCommodities
@@ -186,10 +187,10 @@ module.exports = (router) => {
     const orderBy = COMMODITY_EXPORT_SORT_OPTIONS[sort] ? COMMODITY_EXPORT_SORT_OPTIONS[sort] : COMMODITY_EXPORT_SORT_OPTIONS.price
 
     const filters = [
-      `AND c.stock >= ${parseInt(minVolume)}`
+      `AND c.stock >= ${parsePositiveInt(minVolume, 1)}`
     ]
 
-    if (maxPrice !== null) { filters.push(`AND c.buyPrice <= ${parseInt(maxPrice)}`) }
+    if (maxPrice !== null) { filters.push(`AND c.buyPrice <= ${parsePositiveInt(maxPrice, 999999)}`) }
 
     if (fleetCarriers !== null) {
       if (paramAsBoolean(fleetCarriers) === true) { filters.push('AND s.stationType = \'FleetCarrier\'') }
@@ -242,7 +243,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: commodity.prohibited ? JSON.parse(commodity.prohibited) : null
+      prohibited: safeParseProhibited(commodity.prohibited)
     }))
 
     ctx.body = parsedCommodities

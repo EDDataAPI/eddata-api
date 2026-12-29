@@ -2,6 +2,7 @@ const dbAsync = require('../../lib/db/db-async')
 const { getNearbySystemSectors } = require('../../lib/system-sectors')
 const NotFoundResponse = require('../../lib/response/not-found')
 const { getSystem } = require('../../lib/utils/get-system')
+const { safeParseProhibited } = require('../../lib/utils/safe-json')
 const EDSM = require('../../lib/edsm')
 const {
   DEFAULT_NEARBY_SYSTEMS_DISTANCE,
@@ -86,6 +87,7 @@ module.exports = (router) => {
           stationType = 'Coriolis' OR 
           stationType = 'CraterPort' OR 
           stationType = 'CraterOutpost' OR 
+          stationType = 'Dodec' OR
           stationType = 'FleetCarrier' OR
           stationType = 'MegaShip' OR
           stationType = 'Ocellus' OR 
@@ -103,7 +105,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedStations = stations.map(station => ({
       ...station,
-      prohibited: station.prohibited ? JSON.parse(station.prohibited) : null
+      prohibited: safeParseProhibited(station.prohibited)
     }))
 
     ctx.body = parsedStations
@@ -121,6 +123,7 @@ module.exports = (router) => {
             stationType = 'AsteroidBase' OR
             stationType = 'Coriolis' OR 
             stationType = 'CraterPort' OR 
+            stationType = 'Dodec' OR
             stationType = 'Ocellus' OR 
             stationType = 'Orbis'
           )
@@ -130,7 +133,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedStations = stations.map(station => ({
       ...station,
-      prohibited: station.prohibited ? JSON.parse(station.prohibited) : null
+      prohibited: safeParseProhibited(station.prohibited)
     }))
 
     ctx.body = parsedStations
@@ -151,7 +154,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedStations = stations.map(station => ({
       ...station,
-      prohibited: station.prohibited ? JSON.parse(station.prohibited) : null
+      prohibited: safeParseProhibited(station.prohibited)
     }))
 
     ctx.body = parsedStations
@@ -172,7 +175,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedStations = stations.map(station => ({
       ...station,
-      prohibited: station.prohibited ? JSON.parse(station.prohibited) : null
+      prohibited: safeParseProhibited(station.prohibited)
     }))
 
     ctx.body = parsedStations
@@ -193,7 +196,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedStations = stations.map(station => ({
       ...station,
-      prohibited: station.prohibited ? JSON.parse(station.prohibited) : null
+      prohibited: safeParseProhibited(station.prohibited)
     }))
 
     ctx.body = parsedStations
@@ -214,7 +217,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedStations = stations.map(station => ({
       ...station,
-      prohibited: station.prohibited ? JSON.parse(station.prohibited) : null
+      prohibited: safeParseProhibited(station.prohibited)
     }))
 
     ctx.body = parsedStations
@@ -362,8 +365,8 @@ module.exports = (router) => {
         stations: [],
         status: 'unavailable',
         message: 'Nearest service search temporarily unavailable',
-        service: ctx.params.service,
-        system: ctx.params.systemIdentifier,
+        service: ctx.params.serviceType,
+        system: ctx.params.systemIdentifer,
         timestamp: new Date().toISOString(),
         note: 'Please try again later'
       }
@@ -380,10 +383,8 @@ module.exports = (router) => {
           sys.systemX,
           sys.systemY,
           sys.systemZ,
-          sys.primaryStar,
-          sys.allegiance,
-          sys.government,
-          sys.population,
+          sys.systemSector,
+          sys.updatedAt,
           COUNT(sta.marketId) as stationCount,
           COUNT(CASE WHEN sta.stationType != 'FleetCarrier' THEN 1 END) as permanentStationCount
         FROM systems.systems sys

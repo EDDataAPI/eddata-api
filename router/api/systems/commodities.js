@@ -4,6 +4,7 @@ const NotFoundResponse = require('../../../lib/response/not-found')
 const { getISODate } = require('../../../lib/utils/dates')
 const { DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE } = require('../../../lib/consts')
 const { getSystem } = require('../../../lib/utils/get-system')
+const { safeParseProhibited, parsePositiveInt } = require('../../../lib/utils/safe-json')
 
 module.exports = (router) => {
   // Helper function to register routes with and without /api prefix
@@ -52,7 +53,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: commodity.prohibited ? JSON.parse(commodity.prohibited) : null
+      prohibited: safeParseProhibited(commodity.prohibited)
     }))
 
     ctx.body = parsedCommodities
@@ -74,9 +75,11 @@ module.exports = (router) => {
     // Enforce maximum age limit (trading data older than 2 weeks is unreliable)
     const validatedMaxDaysAgo = Math.min(parseInt(maxDaysAgo) || DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE)
 
+    const safeMinVolume = parsePositiveInt(minVolume, 1)
+    const safeMinPrice = parsePositiveInt(minPrice, 1)
     const filters = [
-      `AND (c.demand >= ${parseInt(minVolume)} OR c.demand = 0)`, // Zero is infinite demand
-      `AND c.sellPrice >= ${parseInt(minPrice)}`,
+      `AND (c.demand >= ${safeMinVolume} OR c.demand = 0)`, // Zero is infinite demand
+      `AND c.sellPrice >= ${safeMinPrice}`,
       `AND c.updatedAtDay > '${getISODate(`-${validatedMaxDaysAgo}`)}'`
     ]
 
@@ -119,7 +122,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: commodity.prohibited ? JSON.parse(commodity.prohibited) : null
+      prohibited: safeParseProhibited(commodity.prohibited)
     }))
 
     ctx.body = parsedCommodities || 'No imported commodities'
@@ -141,12 +144,13 @@ module.exports = (router) => {
     // Enforce maximum age limit (trading data older than 2 weeks is unreliable)
     const validatedMaxDaysAgo = Math.min(parseInt(maxDaysAgo) || DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE)
 
+    const safeMinVolume = parsePositiveInt(minVolume, 1)
     const filters = [
-      `AND c.stock >= ${parseInt(minVolume)}`,
+      `AND c.stock >= ${safeMinVolume}`,
       `AND c.updatedAtDay > '${getISODate(`-${validatedMaxDaysAgo}`)}'`
     ]
 
-    if (maxPrice !== null) { filters.push(`AND c.buyPrice <= ${parseInt(maxPrice)}`) }
+    if (maxPrice !== null) { filters.push(`AND c.buyPrice <= ${parsePositiveInt(maxPrice, 999999)}`) }
 
     if (fleetCarriers !== null) {
       if (paramAsBoolean(fleetCarriers) === true) { filters.push('AND s.stationType = \'FleetCarrier\'') }
@@ -187,7 +191,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: commodity.prohibited ? JSON.parse(commodity.prohibited) : null
+      prohibited: safeParseProhibited(commodity.prohibited)
     }))
 
     ctx.body = parsedCommodities || 'No exported commodities'

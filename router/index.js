@@ -76,7 +76,6 @@ const endpointsHandler = (ctx, next) => {
       { method: 'GET', path: '/v2/system/name/{systemName}/markets', description: 'All markets in system' },
       { method: 'GET', path: '/v2/system/name/{systemName}/stations', description: 'All stations in system' },
       { method: 'GET', path: '/v2/system/name/{systemName}/nearby', description: 'Nearby systems' },
-      { method: 'GET', path: '/v2/system/name/{systemName}/nearby/contacts', description: 'Nearby points of interest' },
       { method: 'GET', path: '/v2/system/name/{systemName}/nearest/{service}', description: 'Nearest station with service' },
       { method: 'GET', path: '/v2/system/name/{systemName}/commodities', description: 'All trade orders in system' },
       { method: 'GET', path: '/v2/system/name/{systemName}/commodities/imports', description: 'System imports (sell locations)' },
@@ -86,6 +85,7 @@ const endpointsHandler = (ctx, next) => {
       { method: 'GET', path: '/v2/system/name/{systemName}/commodity/name/{commodityName}/nearby/exports', description: 'Nearby exports for commodity' }
     ],
     stations: [
+      { method: 'GET', path: '/v2/stations', description: 'List stations with optional ?type=FleetCarrier&limit=500 filter' },
       { method: 'GET', path: '/v2/stations/top', description: 'Top 30 stations by service count' }
     ],
     markets: [
@@ -193,6 +193,15 @@ const refreshStatsHandler = async (ctx, next) => {
         Authorization: `Bearer ${EDDATA_ADMIN_TOKEN}`
       }
     })
+
+    if (response.status === 409 || response.status === 429) {
+      const retryAfter = response.headers.get('retry-after')
+      if (retryAfter) ctx.set('Retry-After', retryAfter)
+      const body = await response.json().catch(() => ({}))
+      ctx.status = response.status
+      ctx.body = body
+      return
+    }
 
     if (response.status !== 200 && response.status !== 202) {
       throw new Error(`Collector returned status ${response.status}`)
@@ -369,10 +378,10 @@ const tableStatsHandler = async (ctx, next) => {
 router.get('/api/v2/stats/database/tables', tableStatsHandler)
 router.get('/v2/stats/database/tables', tableStatsHandler)
 
-router.get('/api/v2/stats/stations/types', async (ctx, next) => {
+const stationTypesStatsHandler = async (ctx) => {
   const stationTypes = await dbAsync.all(`
-      SELECT stationType, COUNT(*) as count FROM stations
-      GROUP By stationType
+      SELECT stationType, COUNT(*) as count FROM stations.stations
+      GROUP BY stationType
       ORDER BY stationType
     `)
   const response = {
@@ -385,29 +394,32 @@ router.get('/api/v2/stats/stations/types', async (ctx, next) => {
     response.total += obj.count
   })
   ctx.body = response
-})
+}
 
-router.get('/api/v2/stats/stations/economies', async (ctx, next) => {
+router.get('/api/v2/stats/stations/types', stationTypesStatsHandler)
+router.get('/v2/stats/stations/types', stationTypesStatsHandler)
+
+const stationEconomiesStatsHandler = async (ctx) => {
   const primaryEconomies = await dbAsync.all(`
-      SELECT primaryEconomy, COUNT(*) as count FROM stations
+      SELECT primaryEconomy, COUNT(*) as count FROM stations.stations
         WHERE stationType != 'FleetCarrier'
-        GROUP By primaryEconomy
+        GROUP BY primaryEconomy
         ORDER BY primaryEconomy
     `)
   const secondaryEconomies = await dbAsync.all(`
-    SELECT secondaryEconomy, COUNT(*) as count FROM stations
+    SELECT secondaryEconomy, COUNT(*) as count FROM stations.stations
       WHERE stationType != 'FleetCarrier'
-      GROUP By secondaryEconomy
+      GROUP BY secondaryEconomy
       ORDER BY secondaryEconomy
     `)
   const fleetCarriers = await dbAsync.get(`
-    SELECT COUNT(*) as count FROM stations WHERE stationType = 'FleetCarrier'
+    SELECT COUNT(*) as count FROM stations.stations WHERE stationType = 'FleetCarrier'
   `)
 
   const response = {
     primary: {},
     secondary: {},
-    fleetCarriers: fleetCarriers.count,
+    fleetCarriers: fleetCarriers?.count || 0,
     timestamp: new Date().toISOString()
   }
 
@@ -419,7 +431,10 @@ router.get('/api/v2/stats/stations/economies', async (ctx, next) => {
   })
 
   ctx.body = response
-})
+}
+
+router.get('/api/v2/stats/stations/economies', stationEconomiesStatsHandler)
+router.get('/v2/stats/stations/economies', stationEconomiesStatsHandler)
 
 router.get('/api/v2/backup', async (ctx, next) => {
   try {

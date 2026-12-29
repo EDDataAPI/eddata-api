@@ -1,4 +1,5 @@
 const dbAsync = require('../../lib/db/db-async')
+const { safeParseProhibited } = require('../../lib/utils/safe-json')
 
 module.exports = (router) => {
   // Search systems by name (with /api prefix)
@@ -73,7 +74,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedStations = stations.map(station => ({
       ...station,
-      prohibited: station.prohibited ? JSON.parse(station.prohibited) : null
+      prohibited: safeParseProhibited(station.prohibited)
     }))
 
     ctx.body = parsedStations
@@ -95,7 +96,7 @@ module.exports = (router) => {
     // Parse prohibited field from JSON string to array
     const parsedStations = stations.map(station => ({
       ...station,
-      prohibited: station.prohibited ? JSON.parse(station.prohibited) : null
+      prohibited: safeParseProhibited(station.prohibited)
     }))
 
     ctx.body = parsedStations

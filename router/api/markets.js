@@ -1,40 +1,22 @@
 const dbAsync = require('../../lib/db/db-async')
 const NotFoundResponse = require('../../lib/response/not-found')
+const { safeParseProhibited } = require('../../lib/utils/safe-json')
 
 module.exports = (router) => {
-  // Get info about a specific market (with /api prefix)
-  router.get('/api/v2/market/:marketId', async (ctx, next) => {
+  const getMarketHandler = async (ctx) => {
     const { marketId } = ctx.params
-    const commodities = await dbAsync.get(`
-      SELECT * FROM stations.stations s WHERE s.marketId = @marketId
-      `, { marketId }
+    const market = await dbAsync.get(
+      'SELECT * FROM stations.stations s WHERE s.marketId = @marketId',
+      { marketId }
     )
-    if (commodities.length === 0) return NotFoundResponse(ctx, 'Market not found')
+    if (!market) return NotFoundResponse(ctx, 'Market not found')
 
-    // Parse prohibited field from JSON string to array
-    if (commodities.prohibited) {
-      commodities.prohibited = JSON.parse(commodities.prohibited)
-    }
+    market.prohibited = safeParseProhibited(market.prohibited)
+    ctx.body = market
+  }
 
-    ctx.body = commodities
-  })
-
-  // Get info about a specific market (without /api prefix)
-  router.get('/v2/market/:marketId', async (ctx, next) => {
-    const { marketId } = ctx.params
-    const commodities = await dbAsync.get(`
-      SELECT * FROM stations.stations s WHERE s.marketId = @marketId
-      `, { marketId }
-    )
-    if (commodities.length === 0) return NotFoundResponse(ctx, 'Market not found')
-
-    // Parse prohibited field from JSON string to array
-    if (commodities.prohibited) {
-      commodities.prohibited = JSON.parse(commodities.prohibited)
-    }
-
-    ctx.body = commodities
-  })
+  router.get('/api/v2/market/:marketId', getMarketHandler)
+  router.get('/v2/market/:marketId', getMarketHandler)
 
   // Get buy/sell orders for commodities at a specific market (with /api prefix)
   router.get('/api/v2/market/:marketId/commodities', async (ctx, next) => {

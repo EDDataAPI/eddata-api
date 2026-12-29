@@ -308,7 +308,11 @@ module.exports = (router) => {
   // Top 30 commodities by trading volume
   const topCommoditiesHandler = async (ctx, next) => {
     try {
-      const { maxDaysAgo = DEFAULT_MAX_RESULTS_AGE } = ctx.query
+      const parsedDays = parseInt(ctx.query.maxDaysAgo, 10)
+      const safeMaxDaysAgo = Math.min(
+        Number.isFinite(parsedDays) && parsedDays > 0 ? parsedDays : DEFAULT_MAX_RESULTS_AGE,
+        MAX_RESULTS_AGE
+      )
 
       const topCommodities = await dbAsync.all(`
         SELECT 
@@ -321,7 +325,7 @@ module.exports = (router) => {
           SUM(c.demand) as totalDemand,
           MAX(c.updatedAt) as lastUpdate
         FROM trade.commodities c
-        WHERE c.updatedAtDay > '${getISODate(`-${maxDaysAgo}`)}'
+        WHERE c.updatedAtDay > '${getISODate(`-${safeMaxDaysAgo}`)}'
         GROUP BY c.commodityName
         ORDER BY marketCount DESC, totalStock DESC
         LIMIT 30

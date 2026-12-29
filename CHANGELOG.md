@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.3.0)
+- Fixed `/v2/systems/top` querying 4 non-existent `systems.db` columns (`primaryStar`, `allegiance`, `government`, `population`).
+- Fixed `/api/v2/stats/stations/types` and `/api/v2/stats/stations/economies` missing `stations.` schema prefix (`FROM stations.stations`) and added `/v2/stats/stations/*` aliases.
+- Fixed `/v2/market/:marketId` crashing with `TypeError` on unknown `marketId` (`if (!market)` instead of `commodities.length === 0`).
+- Added `'Dodec'` station type to `/v2/system/.../stations` and `/v2/system/.../stations/ports`.
+- Transparently forwarded `409` and `429` (`Retry-After`) responses from `eddata-collector` on `POST /v2/refresh-stats`.
+- Added `lib/utils/safe-json.js` (`safeParseProhibited` & `parsePositiveInt`) to prevent unguarded `JSON.parse` and `NaN` SQL crashes across station/commodity/search routes.
+- Updated `/v2/endpoints` to include `GET /v2/stations` and remove the unimplemented `/nearby/contacts` entry; fixed catch-block param typos in `/nearest/:serviceType`.
+
 ### Added (1.2.1)
 - Added `GET /v2/stations` and `GET /api/v2/stations` (supporting `?type=FleetCarrier&limit=...`) to power the Fleet Carriers directory.
 
