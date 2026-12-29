@@ -23,7 +23,7 @@ info:
     url: https://www.gnu.org/licenses/agpl-3.0
 
 servers:
-  - url: https://api.eddata.dev
+  - url: https://api.eddata.app
     description: Production API
   - url: http://localhost:3001
     description: Local development
@@ -321,7 +321,7 @@ paths:
                     example: "1.0.0"
                   baseUrl:
                     type: string
-                    example: "https://api.eddata.dev"
+                    example: "https://api.eddata.app"
                   totalEndpoints:
                     type: integer
                     example: 32
@@ -1414,7 +1414,7 @@ components:
           example: "1.0.0"
         baseUrl:
           type: string
-          example: "https://api.eddata.dev"
+          example: "https://api.eddata.app"
         totalEndpoints:
           type: integer
           example: 32

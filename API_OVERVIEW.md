@@ -1,7 +1,7 @@
 # EDData API - Endpoint Overview
 
 > **Version:** 1.0.0  
-> **Base URL:** `https://api.eddata.dev`  
+> **Base URL:** `https://api.eddata.app`  
 > **Protocol:** REST (JSON)
 
 ## About
@@ -17,8 +17,8 @@ Both patterns return identical data and can be used interchangeably.
 ## CORS Support
 
 The API supports cross-origin requests from:
-- `https://eddata.dev`
-- `https://*.eddata.dev` (all subdomains)
+- `https://eddata.app`
+- `https://*.eddata.app` (all subdomains)
 - `http://localhost:3000` (development)
 - `http://localhost:3001` (development)
 
@@ -49,7 +49,7 @@ Returns a comprehensive list of all available API endpoints organized by categor
 ```json
 {
   "version": "1.0.0",
-  "baseUrl": "https://api.eddata.dev",
+  "baseUrl": "https://api.eddata.app",
   "totalEndpoints": 33,
   "note": "All endpoints support multiple patterns: /api/v2/*, /v2/*, and some legacy /api/* paths",
   "categories": {
