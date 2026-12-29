@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.5.0)
+- Added internal-only Prometheus `/metrics` endpoint (`@prometheus-io/client`, `lib/metrics.js`) exposing default Node.js runtime metrics, HTTP request counts and latency histograms per route/status, rate-limit counters, and error counts.
+
 ### Security (1.4.2)
 - Redacted request headers in the global Koa error handler (`index.js`) so `Authorization`, `X-Admin-Token`, and `Cookie` headers are never leaked into container logs.
 - Removed unused `koa-bodyparser` middleware from the GET-only API server.

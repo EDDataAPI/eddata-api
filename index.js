@@ -28,6 +28,7 @@ const apiRateLimiter = new RateLimiterMemory({ points: 180, duration: 60 })
 
 logger.info('Loading libraries …')
 const router = require('./router')
+const metrics = require('./lib/metrics')
 
 ;(async () => {
   // Start web service
@@ -65,12 +66,13 @@ const router = require('./router')
     return next()
   })
 
-  // Global IP rate limiting via rate-limiter-flexible (skip health endpoints)
+  // Global IP rate limiting via rate-limiter-flexible (skip health & internal metrics)
   app.use(async (ctx, next) => {
-    if (!ctx.path.endsWith('/health')) {
+    if (!ctx.path.endsWith('/health') && ctx.path !== '/metrics') {
       try {
         await apiRateLimiter.consume(ctx.ip)
       } catch (rateLimitErr) {
+        metrics.rateLimitedTotal.inc()
         ctx.set('Retry-After', String(Math.ceil((rateLimitErr.msBeforeNext || 1000) / 1000)))
         ctx.status = 429
         ctx.body = { status: 'rate_limited', message: 'Too many requests' }
@@ -80,10 +82,39 @@ const router = require('./router')
     await next()
   })
 
+  // Prometheus HTTP request counter & latency histogram
+  app.use(async (ctx, next) => {
+    if (ctx.path === '/metrics') return next()
+    const endTimer = metrics.httpRequestDurationSeconds.startTimer()
+    try {
+      await next()
+    } finally {
+      const labels = {
+        method: ctx.method,
+        route: metrics.normalizeRoute(ctx),
+        status: String(ctx.status || 500)
+      }
+      metrics.httpRequestsTotal.inc(labels)
+      endTimer(labels)
+    }
+  })
+
   app.use(koaCompress())
 
   router.get('/', async (ctx) => { ctx.body = await printStats() })
   router.get('/api', async (ctx) => { ctx.body = await printStats() })
+
+  // Internal-only Prometheus metrics endpoint
+  router.get('/metrics', async (ctx) => {
+    if (!metrics.isInternalMetricsRequest(ctx)) {
+      ctx.status = 403
+      ctx.body = { error: 'Forbidden' }
+      return
+    }
+    ctx.set('Cache-Control', 'no-store')
+    ctx.type = metrics.register.contentType
+    ctx.body = await metrics.register.metrics()
+  })
 
   // Redirect all /v1 API routes to the new /v2 routes
   // Note: In @koa/router v15+, we use a wildcard matcher
@@ -109,6 +140,7 @@ const router = require('./router')
     try {
       await next()
     } catch (err) {
+      metrics.errorsTotal.inc()
       logger.error({ err, url: ctx.url, method: ctx.method }, 'Request error')
 
       // Return appropriate error status
