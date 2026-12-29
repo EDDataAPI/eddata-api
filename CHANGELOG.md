@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.2.1)
+- Added `GET /v2/stations` and `GET /api/v2/stations` (supporting `?type=FleetCarrier&limit=...`) to power the Fleet Carriers directory.
+
 ### Changed (1.2.0)
 - Replaced custom `console` timestamp monkey-patching with `pino` structured logging (`lib/logger.js`).
 - Replaced custom worker-thread queue in `lib/db/db-async.js` & `lib/db/db-async-worker.js` with `piscina` thread pool.

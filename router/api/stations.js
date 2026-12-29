@@ -108,6 +108,66 @@ module.exports = (router) => {
     }
   }
 
+  // List stations with optional type filter (e.g. ?type=FleetCarrier&limit=500)
+  const listStationsHandler = async (ctx) => {
+    try {
+      const stationType = typeof ctx.query.type === 'string' ? ctx.query.type.trim() : ''
+      const parsedLimit = parseInt(ctx.query.limit, 10)
+      const limit = Number.isFinite(parsedLimit)
+        ? Math.min(Math.max(parsedLimit, 1), 1000)
+        : 200
+
+      let rows
+      if (stationType) {
+        rows = await dbAsync.all(
+          `SELECT
+            marketId,
+            stationName,
+            stationType,
+            systemAddress,
+            systemName,
+            distanceToArrival,
+            maxLandingPadSize,
+            primaryEconomy,
+            carrierDockingAccess,
+            updatedAt
+          FROM stations.stations
+          WHERE stationType = ?
+          ORDER BY updatedAt DESC
+          LIMIT ?`,
+          [stationType, limit]
+        )
+      } else {
+        rows = await dbAsync.all(
+          `SELECT
+            marketId,
+            stationName,
+            stationType,
+            systemAddress,
+            systemName,
+            distanceToArrival,
+            maxLandingPadSize,
+            primaryEconomy,
+            carrierDockingAccess,
+            updatedAt
+          FROM stations.stations
+          WHERE stationType IS NOT NULL
+          ORDER BY updatedAt DESC
+          LIMIT ?`,
+          [limit]
+        )
+      }
+
+      ctx.body = rows
+    } catch (error) {
+      console.warn('⚠️  Stations list unavailable:', error.message)
+      ctx.status = 200
+      ctx.body = []
+    }
+  }
+
+  router.get('/api/v2/stations', listStationsHandler)
+  router.get('/v2/stations', listStationsHandler)
   router.get('/api/v2/stations/top', topStationsHandler)
   router.get('/v2/stations/top', topStationsHandler)
 }
