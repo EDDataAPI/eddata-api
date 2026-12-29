@@ -309,7 +309,11 @@ module.exports = (router) => {
       if (origin) {
         results = results
           .filter(r => r.distance !== null && r.distance <= maxDistance)
-          .sort((a, b) => a.distance - b.distance || b.hotspotCount - a.hotspotCount)
+          .sort((a, b) =>
+            a.distance - b.distance ||
+            (a.distanceToArrival ?? Infinity) - (b.distanceToArrival ?? Infinity) ||
+            b.hotspotCount - a.hotspotCount
+          )
           .slice(0, limit)
       }
 
@@ -411,7 +415,10 @@ module.exports = (router) => {
       if (origin) {
         results = results
           .filter(r => r.distance !== null && r.distance <= maxDistance)
-          .sort((a, b) => a.distance - b.distance)
+          .sort((a, b) =>
+            a.distance - b.distance ||
+            (a.distanceToArrival ?? Infinity) - (b.distanceToArrival ?? Infinity)
+          )
           .slice(0, limit)
       }
 

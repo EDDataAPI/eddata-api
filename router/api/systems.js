@@ -350,7 +350,7 @@ module.exports = (router) => {
         )
         SELECT * FROM station_distances
         WHERE distance IS NOT NULL
-        ORDER BY distance
+        ORDER BY distance ASC, CASE WHEN distanceToArrival IS NULL THEN 1 ELSE 0 END ASC, distanceToArrival ASC
         LIMIT ${MAX_NEARBY_CONTACTS_RESULTS}`, {
         systemX,
         systemY,

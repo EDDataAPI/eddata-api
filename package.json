@@ -1,6 +1,6 @@
 {
   "name": "eddata-api",
-  "version": "1.7.1",
+  "version": "1.7.2",
   "description": "EDData API provides REST API access to Elite Dangerous data collected from EDDN",
   "main": "index.js",
   "scripts": {

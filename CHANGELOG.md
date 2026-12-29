@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (1.7.2)
+- Added `distanceToArrival ASC` (NULLs last) as secondary tie-breaker whenever stations or rings share the same light-year `distance` in `/v2/system/.../nearest/:serviceType`, `/v2/mining/hotspots`, `/v2/mining/rings`, `/v2/shipyard/ship/:shipName`, and `/v2/outfitting/module/:moduleName`.
+
 ### Fixed (1.7.1)
 - Improved `GET /v2/trade/loops` to select the top 40 commodities with both active supply and demand before pairing A↔B legs, preventing empty results from mismatched buy/sell price slices.
 
