@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.6.3)
+- Fixed `bestSell` in `GET /v2/mining/hotspots` querying `trade.commodities` instead of non-existent `trade.trade` table so top live sell stations are always populated.
+- Returned `404 Not Found` when an unknown `systemName` is supplied to `/v2/mining/hotspots`, `/v2/mining/rings`, or `/v2/system/name/{systemName}/rings` instead of silently falling back to galaxy-wide or empty results.
+- Returned `400 Bad Request` (with `validCommodities` list) when an unknown `commodity` is supplied to `/v2/mining/hotspots`.
+- Renamed `maxOverlap` to `maxHotspotCount` in `GET /v2/mining/commodities` for clarity.
+
 ### Fixed (1.6.2)
 - Fixed `distance` utility default import and `[x, y, z]` tuple signature in `router/api/mining.js`.
 

@@ -5,6 +5,23 @@ const getDistance = require('../../lib/utils/distance')
 const VALID_RING_CLASSES = new Set(['Metallic', 'MetalRich', 'Rocky', 'Icy'])
 const VALID_RESERVE_LEVELS = new Set(['Pristine', 'Major', 'Common', 'Low', 'Depleted'])
 
+let knownCommoditiesCache = { set: null, expiresAt: 0 }
+
+async function getKnownMiningCommodities () {
+  const now = Date.now()
+  if (knownCommoditiesCache.set && now < knownCommoditiesCache.expiresAt) {
+    return knownCommoditiesCache.set
+  }
+  try {
+    const rows = await dbAsync.all('SELECT DISTINCT commodity FROM locations.ring_hotspots')
+    const set = new Set(rows.map(r => String(r.commodity || '').toLowerCase()).filter(Boolean))
+    knownCommoditiesCache = { set, expiresAt: now + 5 * 60 * 1000 }
+    return set
+  } catch {
+    return null
+  }
+}
+
 function normalizeRingClassParam (raw) {
   if (!raw || typeof raw !== 'string') return null
   const lower = raw.trim().toLowerCase()
@@ -42,10 +59,13 @@ async function resolveOrigin (query) {
     const sys = await getSystemByName(rawSystem)
     if (sys && Number.isFinite(sys.systemX) && Number.isFinite(sys.systemY) && Number.isFinite(sys.systemZ)) {
       return {
-        systemName: sys.systemName,
-        x: sys.systemX,
-        y: sys.systemY,
-        z: sys.systemZ
+        origin: {
+          systemName: sys.systemName,
+          x: sys.systemX,
+          y: sys.systemY,
+          z: sys.systemZ
+        },
+        notFoundSystem: null
       }
     }
   }
@@ -55,11 +75,18 @@ async function resolveOrigin (query) {
     const y = Number(query.y)
     const z = Number(query.z)
     if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
-      return { systemName: rawSystem || null, x, y, z }
+      return {
+        origin: { systemName: rawSystem || null, x, y, z },
+        notFoundSystem: null
+      }
     }
   }
 
-  return null
+  if (rawSystem) {
+    return { origin: null, notFoundSystem: rawSystem }
+  }
+
+  return { origin: null, notFoundSystem: null }
 }
 
 function isMissingTableError (err) {
@@ -72,10 +99,10 @@ async function fetchBestSellForCommodity (commodity, origin) {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
     const rows = await dbAsync.all(`
       SELECT
-        t.marketId,
-        t.sellPrice,
-        t.demand,
-        t.updatedAt,
+        c.marketId,
+        c.sellPrice,
+        c.demand,
+        c.updatedAt,
         s.stationName,
         s.stationType,
         s.maxLandingPadSize,
@@ -84,14 +111,14 @@ async function fetchBestSellForCommodity (commodity, origin) {
         s.systemX,
         s.systemY,
         s.systemZ
-      FROM trade.trade t
-      JOIN stations.stations s ON s.marketId = t.marketId
-      WHERE t.commodityName = @commodity
-        AND t.sellPrice > 0
-        AND t.demand > 0
-        AND t.updatedAt >= @cutoff
+      FROM trade.commodities c
+      JOIN stations.stations s ON s.marketId = c.marketId
+      WHERE c.commodityName = @commodity
+        AND c.sellPrice > 0
+        AND c.demand > 0
+        AND c.updatedAt >= @cutoff
         AND (s.stationType IS NULL OR s.stationType != 'FleetCarrier')
-      ORDER BY t.sellPrice DESC
+      ORDER BY c.sellPrice DESC
       LIMIT 5
     `, { commodity, cutoff })
 
@@ -124,7 +151,7 @@ module.exports = (router) => {
           commodity,
           COUNT(*) AS ringCount,
           SUM(hotspotCount) AS totalHotspots,
-          MAX(hotspotCount) AS maxOverlap
+          MAX(hotspotCount) AS maxHotspotCount
         FROM locations.ring_hotspots
         GROUP BY commodity
         ORDER BY totalHotspots DESC
@@ -151,7 +178,26 @@ module.exports = (router) => {
     const minCount = Math.max(1, Math.min(20, parseInt(q.minCount, 10) || 1))
     const limit = Math.max(1, Math.min(100, parseInt(q.limit, 10) || 30))
     const maxDistance = Math.max(1, Math.min(2000, parseFloat(q.maxDistance) || 150))
-    const origin = await resolveOrigin(q)
+    const { origin, notFoundSystem } = await resolveOrigin(q)
+
+    if (notFoundSystem) {
+      ctx.status = 404
+      ctx.body = { error: 'System not found', systemName: notFoundSystem }
+      return
+    }
+
+    if (commodity) {
+      const known = await getKnownMiningCommodities()
+      if (known && known.size > 0 && !known.has(commodity)) {
+        ctx.status = 400
+        ctx.body = {
+          error: 'Unknown mining commodity',
+          commodity,
+          validCommodities: Array.from(known).sort()
+        }
+        return
+      }
+    }
 
     const where = ['h.hotspotCount >= @minCount']
     const params = { minCount }
@@ -277,7 +323,13 @@ module.exports = (router) => {
     const reserveLevel = normalizeReserveParam(q.reserveLevel)
     const limit = Math.max(1, Math.min(100, parseInt(q.limit, 10) || 30))
     const maxDistance = Math.max(1, Math.min(2000, parseFloat(q.maxDistance) || 150))
-    const origin = await resolveOrigin(q)
+    const { origin, notFoundSystem } = await resolveOrigin(q)
+
+    if (notFoundSystem) {
+      ctx.status = 404
+      ctx.body = { error: 'System not found', systemName: notFoundSystem }
+      return
+    }
 
     const where = ['1 = 1']
     const params = {}
@@ -358,7 +410,8 @@ module.exports = (router) => {
     }
 
     try {
-      const [rings, hotspots] = await Promise.all([
+      const [sys, rings, hotspots] = await Promise.all([
+        getSystemByName(systemName),
         dbAsync.all(`
           SELECT
             ringName, systemAddress, systemName, bodyId, bodyName,
@@ -375,6 +428,12 @@ module.exports = (router) => {
           ORDER BY hotspotCount DESC
         `, { systemName })
       ])
+
+      if (!sys && rings.length === 0) {
+        ctx.status = 404
+        ctx.body = { error: 'System not found', systemName }
+        return
+      }
 
       const hotspotMap = new Map()
       for (const h of hotspots) {
