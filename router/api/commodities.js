@@ -6,9 +6,16 @@ const { EDDATA_CACHE_DIR, DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE } = require('
 const NotFoundResponse = require('../../lib/response/not-found')
 const { getISODate } = require('../../lib/utils/dates')
 const { getSystem } = require('../../lib/utils/get-system')
+const {
+  safeParseProhibited,
+  parsePositiveInt,
+  parseLandingPadSize,
+  buildStationTypeSqlFilter
+} = require('../../lib/utils/safe-json')
 
 const COMMODITIES_REPORT = path.join(EDDATA_CACHE_DIR, 'commodities.json')
-const MAX_COMMODITY_SORTED_RESULTS = 100
+const DEFAULT_COMMODITY_SORTED_RESULTS = 100
+const MAX_COMMODITY_SORTED_RESULTS = 500
 const MAX_COMMODITY_SEARCH_DISTANCE = 1000
 
 module.exports = (router) => {
@@ -100,6 +107,9 @@ module.exports = (router) => {
       minVolume = 1,
       minPrice = 1,
       fleetCarriers = null,
+      minLandingPadSize = null,
+      stationType = null,
+      limit = DEFAULT_COMMODITY_SORTED_RESULTS,
       maxDaysAgo = DEFAULT_MAX_RESULTS_AGE,
       systemAddress = null,
       systemName = null,
@@ -108,19 +118,32 @@ module.exports = (router) => {
 
     // Enforce maximum age limit (trading data older than 2 weeks is unreliable)
     maxDaysAgo = Math.min(parseInt(maxDaysAgo, 10) || DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE)
-    // Validate and sanitize numeric inputs
-    minVolume = Math.max(0, parseInt(minVolume, 10) || 1)
-    minPrice = Math.max(0, parseInt(minPrice, 10) || 1)
+    minVolume = parsePositiveInt(minVolume, 1)
+    minPrice = parsePositiveInt(minPrice, 1)
+    const safeLimit = Math.min(
+      Math.max(parsePositiveInt(limit, DEFAULT_COMMODITY_SORTED_RESULTS) || DEFAULT_COMMODITY_SORTED_RESULTS, 1),
+      MAX_COMMODITY_SORTED_RESULTS
+    )
 
     const sqlQueryParams = {
       commodityName: commodityName.toLowerCase()
     }
 
     const filters = [
-      `AND (c.demand >= ${Math.max(0, parseInt(minVolume, 10) || 1)} OR c.demand = 0)`, // Zero is infinite demand
-      `AND c.sellPrice >= ${Math.max(0, parseInt(minPrice, 10) || 1)}`,
+      `AND (c.demand >= ${minVolume} OR (c.demand = 0 AND c.demandBracket > 0))`,
+      `AND c.sellPrice >= ${minPrice}`,
       `AND c.updatedAtDay > '${getISODate(`-${maxDaysAgo}`)}'`
     ]
+
+    const safePadSize = parseLandingPadSize(minLandingPadSize)
+    if (safePadSize) {
+      filters.push(`AND s.maxLandingPadSize >= ${safePadSize}`)
+    }
+
+    const stationTypeFilter = buildStationTypeSqlFilter(stationType)
+    if (stationTypeFilter) {
+      filters.push(stationTypeFilter)
+    }
 
     const systemSpecified = (systemAddress || systemName)
     if (systemSpecified) {
@@ -140,7 +163,7 @@ module.exports = (router) => {
 
     if (fleetCarriers !== null) {
       if (paramAsBoolean(fleetCarriers) === true) { filters.push('AND s.stationType = \'FleetCarrier\'') }
-      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND s.stationType != \'FleetCarrier\'') }
+      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND (s.stationType IS NULL OR s.stationType != \'FleetCarrier\')') }
     }
 
     const commodities = await dbAsync.all(`
@@ -160,6 +183,9 @@ module.exports = (router) => {
         s.systemZ,
         s.prohibited,
         s.carrierDockingAccess,
+        sys.powerplayState,
+        sys.controllingPower,
+        sys.powers,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -171,26 +197,18 @@ module.exports = (router) => {
           ${systemSpecified ? ', ROUND(SQRT(POWER(s.systemX-@systemX,2)+POWER(s.systemY-@systemY,2)+POWER(s.systemZ-@systemZ,2))) AS distance' : ''}
         FROM trade.commodities c 
           LEFT JOIN stations.stations s ON c.marketId = s.marketId
+          LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
         WHERE c.commodityName = @commodityName
           AND s.systemAddress IS NOT NULL
           ${filters.join(' ')}
           ${systemSpecified && maxDistance ? ' AND distance <= @maxDistance' : ''}
         ORDER BY c.sellPrice DESC
-          LIMIT ${MAX_COMMODITY_SORTED_RESULTS}`, sqlQueryParams)
+          LIMIT ${safeLimit}`, sqlQueryParams)
 
-    // Parse prohibited field from JSON string to array with error handling
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: commodity.prohibited
-        ? (() => {
-            try {
-              return JSON.parse(commodity.prohibited)
-            } catch (e) {
-              console.warn('⚠️  Invalid JSON in prohibited field:', e.message)
-              return null
-            }
-          })()
-        : null
+      prohibited: safeParseProhibited(commodity.prohibited),
+      powers: safeParseProhibited(commodity.powers)
     }))
 
     ctx.body = parsedCommodities
@@ -207,6 +225,9 @@ module.exports = (router) => {
       minVolume = 1,
       maxPrice = null,
       fleetCarriers = null,
+      minLandingPadSize = null,
+      stationType = null,
+      limit = DEFAULT_COMMODITY_SORTED_RESULTS,
       maxDaysAgo = DEFAULT_MAX_RESULTS_AGE,
       systemAddress = null,
       systemName = null,
@@ -215,15 +236,29 @@ module.exports = (router) => {
 
     // Enforce maximum age limit (trading data older than 2 weeks is unreliable)
     maxDaysAgo = Math.min(parseInt(maxDaysAgo, 10) || DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE)
+    const safeLimit = Math.min(
+      Math.max(parsePositiveInt(limit, DEFAULT_COMMODITY_SORTED_RESULTS) || DEFAULT_COMMODITY_SORTED_RESULTS, 1),
+      MAX_COMMODITY_SORTED_RESULTS
+    )
 
     const sqlQueryParams = {
       commodityName: commodityName.toLowerCase()
     }
 
     const filters = [
-      `AND c.stock >= ${Math.max(0, parseInt(minVolume, 10) || 1)}`,
+      `AND c.stock >= ${parsePositiveInt(minVolume, 1)}`,
       `AND c.updatedAtDay > '${getISODate(`-${maxDaysAgo}`)}'`
     ]
+
+    const safePadSize = parseLandingPadSize(minLandingPadSize)
+    if (safePadSize) {
+      filters.push(`AND s.maxLandingPadSize >= ${safePadSize}`)
+    }
+
+    const stationTypeFilter = buildStationTypeSqlFilter(stationType)
+    if (stationTypeFilter) {
+      filters.push(stationTypeFilter)
+    }
 
     const systemSpecified = (systemAddress || systemName)
     if (systemSpecified) {
@@ -241,11 +276,11 @@ module.exports = (router) => {
       }
     }
 
-    if (maxPrice !== null) { filters.push(`AND c.buyPrice <= ${Math.max(0, parseInt(maxPrice, 10) || 999999)}`) }
+    if (maxPrice !== null) { filters.push(`AND c.buyPrice <= ${parsePositiveInt(maxPrice, 999999)}`) }
 
     if (fleetCarriers !== null) {
       if (paramAsBoolean(fleetCarriers) === true) { filters.push('AND s.stationType = \'FleetCarrier\'') }
-      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND s.stationType != \'FleetCarrier\'') }
+      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND (s.stationType IS NULL OR s.stationType != \'FleetCarrier\')') }
     }
 
     const commodities = await dbAsync.all(`
@@ -265,6 +300,9 @@ module.exports = (router) => {
         s.systemZ,
         s.prohibited,
         s.carrierDockingAccess,
+        sys.powerplayState,
+        sys.controllingPower,
+        sys.powers,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -276,26 +314,18 @@ module.exports = (router) => {
           ${systemSpecified ? ', ROUND(SQRT(POWER(s.systemX-@systemX,2)+POWER(s.systemY-@systemY,2)+POWER(s.systemZ-@systemZ,2))) AS distance' : ''}
         FROM trade.commodities c 
           LEFT JOIN stations.stations s ON c.marketId = s.marketId
+          LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
         WHERE c.commodityName = @commodityName
           AND s.systemAddress IS NOT NULL
           ${filters.join(' ')}
           ${systemSpecified && maxDistance ? ' AND distance <= @maxDistance' : ''}
         ORDER BY c.buyPrice ASC
-          LIMIT ${MAX_COMMODITY_SORTED_RESULTS}`, sqlQueryParams)
+          LIMIT ${safeLimit}`, sqlQueryParams)
 
-    // Parse prohibited field from JSON string to array with error handling
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: commodity.prohibited
-        ? (() => {
-            try {
-              return JSON.parse(commodity.prohibited)
-            } catch (e) {
-              console.warn('⚠️  Invalid JSON in prohibited field:', e.message)
-              return null
-            }
-          })()
-        : null
+      prohibited: safeParseProhibited(commodity.prohibited),
+      powers: safeParseProhibited(commodity.powers)
     }))
 
     ctx.body = parsedCommodities

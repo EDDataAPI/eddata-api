@@ -4,7 +4,12 @@ const NotFoundResponse = require('../../../lib/response/not-found')
 const { getISODate } = require('../../../lib/utils/dates')
 const { DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE } = require('../../../lib/consts')
 const { getSystem } = require('../../../lib/utils/get-system')
-const { safeParseProhibited, parsePositiveInt } = require('../../../lib/utils/safe-json')
+const {
+  safeParseProhibited,
+  parsePositiveInt,
+  parseLandingPadSize,
+  buildStationTypeSqlFilter
+} = require('../../../lib/utils/safe-json')
 
 module.exports = (router) => {
   // Helper function to register routes with and without /api prefix
@@ -69,6 +74,8 @@ module.exports = (router) => {
       minVolume = 1,
       minPrice = 1,
       fleetCarriers = null,
+      minLandingPadSize = null,
+      stationType = null,
       maxDaysAgo = DEFAULT_MAX_RESULTS_AGE
     } = ctx.query
 
@@ -78,14 +85,20 @@ module.exports = (router) => {
     const safeMinVolume = parsePositiveInt(minVolume, 1)
     const safeMinPrice = parsePositiveInt(minPrice, 1)
     const filters = [
-      `AND (c.demand >= ${safeMinVolume} OR c.demand = 0)`, // Zero is infinite demand
+      `AND (c.demand >= ${safeMinVolume} OR (c.demand = 0 AND c.demandBracket > 0))`,
       `AND c.sellPrice >= ${safeMinPrice}`,
       `AND c.updatedAtDay > '${getISODate(`-${validatedMaxDaysAgo}`)}'`
     ]
 
+    const safePadSize = parseLandingPadSize(minLandingPadSize)
+    if (safePadSize) { filters.push(`AND s.maxLandingPadSize >= ${safePadSize}`) }
+
+    const stationTypeFilter = buildStationTypeSqlFilter(stationType)
+    if (stationTypeFilter) { filters.push(stationTypeFilter) }
+
     if (fleetCarriers !== null) {
       if (paramAsBoolean(fleetCarriers) === true) { filters.push('AND s.stationType = \'FleetCarrier\'') }
-      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND s.stationType != \'FleetCarrier\'') }
+      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND (s.stationType IS NULL OR s.stationType != \'FleetCarrier\')') }
     }
 
     const commodities = await dbAsync.all(`
@@ -138,6 +151,8 @@ module.exports = (router) => {
       minVolume = 1,
       maxPrice = null,
       fleetCarriers = null,
+      minLandingPadSize = null,
+      stationType = null,
       maxDaysAgo = DEFAULT_MAX_RESULTS_AGE
     } = ctx.query
 
@@ -152,9 +167,15 @@ module.exports = (router) => {
 
     if (maxPrice !== null) { filters.push(`AND c.buyPrice <= ${parsePositiveInt(maxPrice, 999999)}`) }
 
+    const safePadSize = parseLandingPadSize(minLandingPadSize)
+    if (safePadSize) { filters.push(`AND s.maxLandingPadSize >= ${safePadSize}`) }
+
+    const stationTypeFilter = buildStationTypeSqlFilter(stationType)
+    if (stationTypeFilter) { filters.push(stationTypeFilter) }
+
     if (fleetCarriers !== null) {
       if (paramAsBoolean(fleetCarriers) === true) { filters.push('AND s.stationType = \'FleetCarrier\'') }
-      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND s.stationType != \'FleetCarrier\'') }
+      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND (s.stationType IS NULL OR s.stationType != \'FleetCarrier\')') }
     }
 
     const commodities = await dbAsync.all(`

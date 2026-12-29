@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.4.0)
+- Added optional `minLandingPadSize` (`1..3`) and `stationType` (`orbital`, `surface`, or exact stationType) filters on galaxy-wide, system, and nearby market searches.
+- Added optional `limit` (`1..500`, default `100`) parameter on galaxy-wide commodity import/export searches.
+- Added optional `x`, `y`, `z` coordinate fallback query params on nearby commodity searches when the reference system is not yet in `systems.db`.
+- Exposed Powerplay fields (`powerplayState`, `controllingPower`, `powers`) on commodity market search responses.
+- Documented exact server limits (`1000` nearby, `100`/`500` galaxy-wide, `maxDaysAgo` cap `14`, `180 req/min`) in `lib/openapi.js` (`x-eddata-limits` & `info.description`).
+
+### Fixed (1.4.0)
+- Fixed `fleetCarriers=false` excluding stations where `stationType IS NULL` (`(s.stationType IS NULL OR s.stationType != 'FleetCarrier')`).
+- Fixed import searches returning dead `demand = 0 AND demandBracket = 0` rows (`(c.demand >= minVolume OR (c.demand = 0 AND c.demandBracket > 0))`).
+
 ### Added (1.3.1)
 - Exposed machine-readable OpenAPI 3.1.0 specification at `GET /openapi.json`, `GET /api/openapi.json`, `GET /openapi.yaml`, and `GET /api/openapi.yaml` powered by `yaml` (`lib/openapi.js`), dynamically reflecting live API version and domain.
 

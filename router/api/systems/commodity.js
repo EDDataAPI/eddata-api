@@ -12,7 +12,13 @@ const {
   COMMODITY_IMPORT_SORT_OPTIONS
 } = require('../../../lib/consts')
 const { getSystem } = require('../../../lib/utils/get-system')
-const { safeParseProhibited, parsePositiveInt } = require('../../../lib/utils/safe-json')
+const {
+  safeParseProhibited,
+  parsePositiveInt,
+  parseLandingPadSize,
+  buildStationTypeSqlFilter,
+  parseFallbackCoords
+} = require('../../../lib/utils/safe-json')
 
 module.exports = (router) => {
   // Helper function to register routes with and without /api prefix
@@ -79,7 +85,7 @@ module.exports = (router) => {
   // Find nearby systems importing a specific commodity
   registerRoute('/v2/system/:systemIdentiferType/:systemIdentifer/commodity/name/:commodityName/nearby/imports', async (ctx, next) => {
     const { systemIdentiferType, systemIdentifer, commodityName } = ctx.params
-    const system = await getSystem(systemIdentifer, systemIdentiferType)
+    const system = (await getSystem(systemIdentifer, systemIdentiferType)) || parseFallbackCoords(ctx.query)
     if (!system) return NotFoundResponse(ctx, 'System not found')
     const { systemX, systemY, systemZ } = system
 
@@ -88,6 +94,8 @@ module.exports = (router) => {
       minPrice = 1,
       maxDistance = DEFAULT_NEARBY_SYSTEMS_DISTANCE,
       fleetCarriers = null,
+      minLandingPadSize = null,
+      stationType = null,
       maxDaysAgo = DEFAULT_MAX_RESULTS_AGE,
       sort = null
     } = ctx.query
@@ -96,18 +104,24 @@ module.exports = (router) => {
     maxDaysAgo = Math.min(parseInt(maxDaysAgo) || DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE)
 
     if (maxDistance > MAX_NEARBY_SYSTEMS_DISTANCE) { maxDistance = MAX_NEARBY_SYSTEMS_DISTANCE }
-    maxDistance = parseInt(maxDistance)
+    maxDistance = parsePositiveInt(maxDistance, DEFAULT_NEARBY_SYSTEMS_DISTANCE)
 
     const orderBy = COMMODITY_IMPORT_SORT_OPTIONS[sort] ? COMMODITY_IMPORT_SORT_OPTIONS[sort] : COMMODITY_IMPORT_SORT_OPTIONS.price
 
     const filters = [
-      `AND (c.demand >= ${parsePositiveInt(minVolume, 1)} OR c.demand = 0)`, // Zero is infinite demand
+      `AND (c.demand >= ${parsePositiveInt(minVolume, 1)} OR (c.demand = 0 AND c.demandBracket > 0))`,
       `AND c.sellPrice >= ${parsePositiveInt(minPrice, 1)}`
     ]
 
+    const safePadSize = parseLandingPadSize(minLandingPadSize)
+    if (safePadSize) { filters.push(`AND s.maxLandingPadSize >= ${safePadSize}`) }
+
+    const stationTypeFilter = buildStationTypeSqlFilter(stationType)
+    if (stationTypeFilter) { filters.push(stationTypeFilter) }
+
     if (fleetCarriers !== null) {
       if (paramAsBoolean(fleetCarriers) === true) { filters.push('AND s.stationType = \'FleetCarrier\'') }
-      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND s.stationType != \'FleetCarrier\'') }
+      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND (s.stationType IS NULL OR s.stationType != \'FleetCarrier\')') }
     }
 
     const commodities = await dbAsync.all(`
@@ -127,6 +141,9 @@ module.exports = (router) => {
         s.systemZ,
         s.prohibited,
         s.carrierDockingAccess,
+        sys.powerplayState,
+        sys.controllingPower,
+        sys.powers,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -137,7 +154,8 @@ module.exports = (router) => {
         c.updatedAt,
         ROUND(SQRT(POWER(s.systemX-@systemX,2)+POWER(s.systemY-@systemY,2)+POWER(s.systemZ-@systemZ,2))) AS distance
       FROM stations.stations s 
-        LEFT JOIN trade.commodities c ON c.marketId = s.marketId 
+        LEFT JOIN trade.commodities c ON c.marketId = s.marketId
+        LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
       WHERE c.commodityName = @commodityName
         AND s.systemAddress != @systemAddress
         AND c.updatedAtDay > '${getISODate(`-${maxDaysAgo}`)}'
@@ -153,10 +171,10 @@ module.exports = (router) => {
       maxDistance
     })
 
-    // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: safeParseProhibited(commodity.prohibited)
+      prohibited: safeParseProhibited(commodity.prohibited),
+      powers: safeParseProhibited(commodity.powers)
     }))
 
     ctx.body = parsedCommodities
@@ -165,7 +183,7 @@ module.exports = (router) => {
   // Find nearby systems exporting a specific commodity
   registerRoute('/v2/system/:systemIdentiferType/:systemIdentifer/commodity/name/:commodityName/nearby/exports', async (ctx, next) => {
     const { systemIdentiferType, systemIdentifer, commodityName } = ctx.params
-    const system = await getSystem(systemIdentifer, systemIdentiferType)
+    const system = (await getSystem(systemIdentifer, systemIdentiferType)) || parseFallbackCoords(ctx.query)
     if (!system) return NotFoundResponse(ctx, 'System not found')
     const { systemX, systemY, systemZ } = system
 
@@ -174,6 +192,8 @@ module.exports = (router) => {
       maxPrice = null,
       maxDistance = DEFAULT_NEARBY_SYSTEMS_DISTANCE,
       fleetCarriers = null,
+      minLandingPadSize = null,
+      stationType = null,
       maxDaysAgo = DEFAULT_MAX_RESULTS_AGE,
       sort = null
     } = ctx.query
@@ -182,7 +202,7 @@ module.exports = (router) => {
     maxDaysAgo = Math.min(parseInt(maxDaysAgo) || DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE)
 
     if (maxDistance > MAX_NEARBY_SYSTEMS_DISTANCE) { maxDistance = MAX_NEARBY_SYSTEMS_DISTANCE }
-    maxDistance = parseInt(maxDistance)
+    maxDistance = parsePositiveInt(maxDistance, DEFAULT_NEARBY_SYSTEMS_DISTANCE)
 
     const orderBy = COMMODITY_EXPORT_SORT_OPTIONS[sort] ? COMMODITY_EXPORT_SORT_OPTIONS[sort] : COMMODITY_EXPORT_SORT_OPTIONS.price
 
@@ -192,9 +212,15 @@ module.exports = (router) => {
 
     if (maxPrice !== null) { filters.push(`AND c.buyPrice <= ${parsePositiveInt(maxPrice, 999999)}`) }
 
+    const safePadSize = parseLandingPadSize(minLandingPadSize)
+    if (safePadSize) { filters.push(`AND s.maxLandingPadSize >= ${safePadSize}`) }
+
+    const stationTypeFilter = buildStationTypeSqlFilter(stationType)
+    if (stationTypeFilter) { filters.push(stationTypeFilter) }
+
     if (fleetCarriers !== null) {
       if (paramAsBoolean(fleetCarriers) === true) { filters.push('AND s.stationType = \'FleetCarrier\'') }
-      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND s.stationType != \'FleetCarrier\'') }
+      if (paramAsBoolean(fleetCarriers) === false) { filters.push('AND (s.stationType IS NULL OR s.stationType != \'FleetCarrier\')') }
     }
 
     const commodities = await dbAsync.all(`
@@ -214,6 +240,9 @@ module.exports = (router) => {
         s.systemZ,
         s.prohibited,
         s.carrierDockingAccess,
+        sys.powerplayState,
+        sys.controllingPower,
+        sys.powers,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -224,7 +253,8 @@ module.exports = (router) => {
         c.updatedAt,
         ROUND(SQRT(POWER(s.systemX-@systemX,2)+POWER(s.systemY-@systemY,2)+POWER(s.systemZ-@systemZ,2))) AS distance
       FROM stations.stations s 
-        LEFT JOIN trade.commodities c ON c.marketId = s.marketId 
+        LEFT JOIN trade.commodities c ON c.marketId = s.marketId
+        LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
       WHERE c.commodityName = @commodityName
         AND s.systemAddress != @systemAddress
         AND c.updatedAtDay > '${getISODate(`-${maxDaysAgo}`)}'
@@ -240,10 +270,10 @@ module.exports = (router) => {
       maxDistance
     })
 
-    // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: safeParseProhibited(commodity.prohibited)
+      prohibited: safeParseProhibited(commodity.prohibited),
+      powers: safeParseProhibited(commodity.powers)
     }))
 
     ctx.body = parsedCommodities
