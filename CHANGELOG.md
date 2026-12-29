@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.4.1)
+- Added Powerplay fields (`powerplayState`, `controllingPower`, `powers`) to `/v2/system/.../commodities`, `/commodities/imports`, and `/commodities/exports`.
+- Added `minLandingPadSize`, `stationType`, `limit` (`1..500`), `x`/`y`/`z` fallback coordinates, and `maxDaysAgo` (`default: 7, maximum: 14`) directly to market search path parameters in `lib/openapi.js`.
+
 ### Added (1.4.0)
 - Added optional `minLandingPadSize` (`1..3`) and `stationType` (`orbital`, `surface`, or exact stationType) filters on galaxy-wide, system, and nearby market searches.
 - Added optional `limit` (`1..500`, default `100`) parameter on galaxy-wide commodity import/export searches.

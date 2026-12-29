@@ -41,6 +41,9 @@ module.exports = (router) => {
         s.systemZ,
         s.prohibited,
         s.carrierDockingAccess,
+        sys.powerplayState,
+        sys.controllingPower,
+        sys.powers,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -50,15 +53,16 @@ module.exports = (router) => {
         c.stockBracket,
         c.updatedAt
       FROM stations.stations s
-        LEFT JOIN trade.commodities c ON s.marketId = c.marketId 
+        LEFT JOIN trade.commodities c ON s.marketId = c.marketId
+        LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
       WHERE s.systemAddress = @systemAddress
         ORDER BY commodityName ASC
     `, { systemAddress: system.systemAddress })
 
-    // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: safeParseProhibited(commodity.prohibited)
+      prohibited: safeParseProhibited(commodity.prohibited),
+      powers: safeParseProhibited(commodity.powers)
     }))
 
     ctx.body = parsedCommodities
@@ -118,6 +122,9 @@ module.exports = (router) => {
         s.systemZ,
         s.prohibited,
         s.carrierDockingAccess,
+        sys.powerplayState,
+        sys.controllingPower,
+        sys.powers,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -127,15 +134,16 @@ module.exports = (router) => {
         c.stockBracket,
         c.updatedAt
       FROM stations.stations s 
-        LEFT JOIN trade.commodities c ON c.marketId = s.marketId 
+        LEFT JOIN trade.commodities c ON c.marketId = s.marketId
+        LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
       WHERE s.systemAddress = @systemAddress
         ${filters.join(' ')}
     `, { systemAddress: system.systemAddress })
 
-    // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: safeParseProhibited(commodity.prohibited)
+      prohibited: safeParseProhibited(commodity.prohibited),
+      powers: safeParseProhibited(commodity.powers)
     }))
 
     ctx.body = parsedCommodities || 'No imported commodities'
@@ -195,6 +203,9 @@ module.exports = (router) => {
     s.systemZ,
     s.prohibited,
     s.carrierDockingAccess,
+    sys.powerplayState,
+    sys.controllingPower,
+    sys.powers,
     c.buyPrice,
     c.demand,
     c.demandBracket,
@@ -204,15 +215,16 @@ module.exports = (router) => {
     c.stockBracket,
     c.updatedAt
   FROM stations.stations s 
-    LEFT JOIN trade.commodities c ON c.marketId = s.marketId 
+    LEFT JOIN trade.commodities c ON c.marketId = s.marketId
+    LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
   WHERE s.systemAddress = @systemAddress
         ${filters.join(' ')}
     `, { systemAddress: system.systemAddress })
 
-    // Parse prohibited field from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: safeParseProhibited(commodity.prohibited)
+      prohibited: safeParseProhibited(commodity.prohibited),
+      powers: safeParseProhibited(commodity.powers)
     }))
 
     ctx.body = parsedCommodities || 'No exported commodities'
