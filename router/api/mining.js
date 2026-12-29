@@ -1,6 +1,6 @@
 const dbAsync = require('../../lib/db/db-async')
 const { getSystemByName } = require('../../lib/utils/get-system')
-const { getDistance } = require('../../lib/utils/distance')
+const getDistance = require('../../lib/utils/distance')
 
 const VALID_RING_CLASSES = new Set(['Metallic', 'MetalRich', 'Rocky', 'Icy'])
 const VALID_RESERVE_LEVELS = new Set(['Pristine', 'Major', 'Common', 'Low', 'Depleted'])
@@ -106,7 +106,7 @@ async function fetchBestSellForCommodity (commodity, origin) {
       sellPrice: r.sellPrice,
       demand: r.demand,
       distance: (origin && Number.isFinite(r.systemX))
-        ? Math.round(getDistance(origin.x, origin.y, origin.z, r.systemX, r.systemY, r.systemZ) * 100) / 100
+        ? Math.round(getDistance([origin.x, origin.y, origin.z], [r.systemX, r.systemY, r.systemZ]) * 100) / 100
         : null,
       updatedAt: r.updatedAt
     }))
@@ -208,7 +208,7 @@ module.exports = (router) => {
 
       let results = rows.map(r => {
         const distance = (origin && Number.isFinite(r.systemX))
-          ? Math.round(getDistance(origin.x, origin.y, origin.z, r.systemX, r.systemY, r.systemZ) * 100) / 100
+          ? Math.round(getDistance([origin.x, origin.y, origin.z], [r.systemX, r.systemY, r.systemZ]) * 100) / 100
           : null
         return {
           ringName: r.ringName,
@@ -318,7 +318,7 @@ module.exports = (router) => {
 
       let results = rows.map(r => {
         const distance = (origin && Number.isFinite(r.systemX))
-          ? Math.round(getDistance(origin.x, origin.y, origin.z, r.systemX, r.systemY, r.systemZ) * 100) / 100
+          ? Math.round(getDistance([origin.x, origin.y, origin.z], [r.systemX, r.systemY, r.systemZ]) * 100) / 100
           : null
         return { ...r, distance }
       })

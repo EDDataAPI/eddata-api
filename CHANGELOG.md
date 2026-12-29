@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.6.2)
+- Fixed `distance` utility default import and `[x, y, z]` tuple signature in `router/api/mining.js`.
+
 ### Fixed (1.6.1)
 - Fixed destructured `getSystemByName` import in `router/api/mining.js` when resolving `systemName` reference coordinates.
 
