@@ -1,5 +1,5 @@
 const dbAsync = require('../../lib/db/db-async')
-const getSystem = require('../../lib/utils/get-system')
+const { getSystemByName } = require('../../lib/utils/get-system')
 const { getDistance } = require('../../lib/utils/distance')
 
 const VALID_RING_CLASSES = new Set(['Metallic', 'MetalRich', 'Rocky', 'Icy'])
@@ -39,7 +39,7 @@ async function resolveOrigin (query) {
     : (typeof query.system === 'string' && query.system.trim() ? query.system.trim() : null)
 
   if (rawSystem) {
-    const sys = await getSystem(rawSystem)
+    const sys = await getSystemByName(rawSystem)
     if (sys && Number.isFinite(sys.systemX) && Number.isFinite(sys.systemY) && Number.isFinite(sys.systemZ)) {
       return {
         systemName: sys.systemName,

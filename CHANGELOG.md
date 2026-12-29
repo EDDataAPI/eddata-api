@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.6.1)
+- Fixed destructured `getSystemByName` import in `router/api/mining.js` when resolving `systemName` reference coordinates.
+
 ### Added (1.6.0)
 - Added Mining API v2 endpoints (`router/api/mining.js`) querying `locations.rings` and `locations.ring_hotspots`:
   - `GET /v2/mining/commodities` — list all tracked hotspot minerals with ring/hotspot counts & max overlap.
