@@ -27,7 +27,9 @@ const routes = {
   markets: require('./api/markets'),
   stations: require('./api/stations'),
   search: require('./api/search'),
-  mining: require('./api/mining')
+  mining: require('./api/mining'),
+  shipyard: require('./api/shipyard'),
+  tradeLoops: require('./api/trade-loops')
 }
 const router = new KoaRouter()
 const dbAsync = require('../lib/db/db-async')
@@ -105,6 +107,15 @@ const endpointsHandler = (ctx, next) => {
       { method: 'GET', path: '/v2/mining/hotspots', description: 'Find mining ring hotspots by commodity, distance, ringClass, reserveLevel & minCount (includes top sell stations)' },
       { method: 'GET', path: '/v2/mining/rings', description: 'Find planetary rings by ringClass, reserveLevel & distance' },
       { method: 'GET', path: '/v2/system/name/{systemName}/rings', description: 'List all planetary rings and hotspots in a system' }
+    ],
+    shipyard: [
+      { method: 'GET', path: '/v2/shipyard/ships', description: 'List all tracked ships with station counts' },
+      { method: 'GET', path: '/v2/shipyard/ship/{shipName}', description: 'Find nearest stations selling a specific ship' },
+      { method: 'GET', path: '/v2/outfitting/modules', description: 'List or search tracked outfitting modules' },
+      { method: 'GET', path: '/v2/outfitting/module/{moduleName}', description: 'Find nearest stations selling a specific module' }
+    ],
+    trade: [
+      { method: 'GET', path: '/v2/trade/loops', description: 'Find highest-profit A↔B round-trip trade loops' }
     ]
   }
 
@@ -520,5 +531,7 @@ routes.markets(router)
 routes.stations(router)
 routes.search(router)
 routes.mining(router)
+routes.shipyard(router)
+routes.tradeLoops(router)
 
 module.exports = router

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.7.0)
+- Added **Shipyard & Outfitting API v2** (`router/api/shipyard.js`):
+  - `GET /v2/shipyard/ships`, `GET /v2/shipyard/ship/{shipName}`
+  - `GET /v2/outfitting/modules`, `GET /v2/outfitting/module/{moduleName}`
+- Added **Trade Loop Finder API v2** (`router/api/trade-loops.js`):
+  - `GET /v2/trade/loops` — computes highest-profit A↔B round-trip trade routes by `maxDistance`, `maxHopDistance`, `minLandingPadSize`, `minSupply`, `minDemand`, and `fleetCarriers`.
+- Documented all Shipyard, Outfitting, and Trade Loop endpoints in `/v2/endpoints`, `/openapi.json`, and `/openapi.yaml`.
+
 ### Added (1.6.4)
 - Added `maxSellDistance` query parameter to `GET /v2/mining/hotspots` (and OpenAPI 3.1 spec) so `bestSell` stations respect distance filtering (defaults to `maxDistance` when a reference system/coords are provided; pass `maxSellDistance=150` to sell further out or `maxSellDistance=0` for galaxy-wide).
 
