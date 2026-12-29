@@ -1,13 +1,19 @@
+const crypto = require('crypto')
 const path = require('path')
 const fsPromises = require('fs/promises')
 const KoaRouter = require('@koa/router')
 const Package = require('../package.json')
 
 const {
+  EDDATA_DOMAIN,
+  EDDATA_ADMIN_TOKEN,
   EDDATA_API_BASE_URL,
   EDDATA_CACHE_DIR,
   EDDATA_BACKUP_DIR,
-  EDDATA_DOWNLOADS_DIR
+  EDDATA_DOWNLOADS_DIR,
+  EDDATA_SYSTEMS_DB,
+  EDDATA_STATIONS_DB,
+  EDDATA_TRADE_DB
 } = require('../lib/consts')
 
 const routes = {
@@ -96,7 +102,7 @@ const endpointsHandler = (ctx, next) => {
 
   ctx.body = {
     version: Package.version,
-    baseUrl: 'https://api.eddata.dev',
+    baseUrl: `https://api.${EDDATA_DOMAIN}`,
     totalEndpoints,
     note: 'All endpoints support multiple patterns: /api/v2/*, /v2/*, and some legacy /api/* paths',
     categories: endpoints,
@@ -142,56 +148,79 @@ const statsHandler = async (ctx, next) => {
 router.get('/api/v2/stats', statsHandler)
 router.get('/v2/stats', statsHandler)
 
+function isAuthorizedAdmin (ctx) {
+  if (!EDDATA_ADMIN_TOKEN) return false
+  const authHeader = ctx.get('Authorization')
+  const bearerToken = authHeader && authHeader.startsWith('Bearer ')
+    ? authHeader.slice(7).trim()
+    : ''
+  const provided = bearerToken || ctx.get('X-Admin-Token') || ''
+  if (!provided) return false
+  const expectedBuf = Buffer.from(EDDATA_ADMIN_TOKEN, 'utf8')
+  const providedBuf = Buffer.from(provided, 'utf8')
+  if (expectedBuf.length !== providedBuf.length) return false
+  return crypto.timingSafeEqual(expectedBuf, providedBuf)
+}
+
 // Trigger stats regeneration (POST endpoint)
-// Forwards request to collector service to trigger manual stats generation
+// Protected with EDDATA_ADMIN_TOKEN and forwarded to eddata-collector
 const refreshStatsHandler = async (ctx, next) => {
+  ctx.set('Cache-Control', 'no-store')
+
+  if (!EDDATA_ADMIN_TOKEN) {
+    ctx.status = 503
+    ctx.body = { status: 'disabled', message: 'Stats refresh is disabled (EDDATA_ADMIN_TOKEN not configured)' }
+    return
+  }
+
+  if (!isAuthorizedAdmin(ctx)) {
+    ctx.status = 401
+    ctx.body = { status: 'unauthorized', message: 'Valid admin token required' }
+    return
+  }
+
   const collectorHost = process.env.EDDATA_COLLECTOR_HOST || 'eddata-collector'
   const collectorPort = process.env.EDDATA_COLLECTOR_LOCAL_PORT || '3002'
-  
+
   console.log(`Stats refresh requested via API - forwarding to ${collectorHost}:${collectorPort}`)
-  
+
   try {
     const http = require('http')
-    
+
     await new Promise((resolve, reject) => {
       const options = {
         hostname: collectorHost,
         port: collectorPort,
         path: '/refresh-stats',
         method: 'POST',
-        timeout: 5000
+        timeout: 5000,
+        headers: {
+          Authorization: `Bearer ${EDDATA_ADMIN_TOKEN}`
+        }
       }
-      
-      console.log('Sending request to collector:', options)
-      
+
       const req = http.request(options, (res) => {
-        console.log(`Collector responded with status: ${res.statusCode}`)
         let data = ''
         res.on('data', (chunk) => { data += chunk })
         res.on('end', () => {
-          console.log('Collector response:', data)
-          if (res.statusCode === 200) {
+          if (res.statusCode === 200 || res.statusCode === 202) {
             resolve(data)
           } else {
             reject(new Error(`Collector returned status ${res.statusCode}`))
           }
         })
       })
-      
-      req.on('error', (error) => {
-        console.error('HTTP request error:', error.message, error.code)
-        reject(error)
-      })
-      
+
+      req.on('error', reject)
       req.on('timeout', () => {
-        console.error('Request to collector timed out')
         req.destroy()
         reject(new Error('Timeout'))
       })
-      
+
       req.end()
     })
-    
+
+    ctx.status = 202
     ctx.body = {
       status: 'triggered',
       message: 'Stats regeneration has been triggered successfully',
@@ -205,7 +234,6 @@ const refreshStatsHandler = async (ctx, next) => {
       status: 'error',
       message: 'Failed to trigger stats refresh',
       error: error.message,
-      collector: `${collectorHost}:${collectorPort}`,
       timestamp: new Date().toISOString()
     }
   }
@@ -214,60 +242,54 @@ const refreshStatsHandler = async (ctx, next) => {
 router.post('/api/v2/refresh-stats', refreshStatsHandler)
 router.post('/v2/refresh-stats', refreshStatsHandler)
 
-// Database size endpoints (with and without /api prefix)
+async function safeFileSize (filePath) {
+  try {
+    const stat = await fsPromises.stat(filePath)
+    return stat.size
+  } catch {
+    return 0
+  }
+}
+
+// Database size endpoints (uses real fs.stat sizes instead of OOM-prone GROUP_CONCAT over 150M rows)
 const databaseSizeHandler = async (ctx, next) => {
   try {
-    const [systemsInfo, stationsInfo, tradeInfo] = await Promise.all([
-      dbAsync.get(`
-        SELECT 
-          COUNT(*) as totalSystems,
-          (COUNT(*) * 8 + LENGTH(GROUP_CONCAT(systemName)) / COUNT(*)) as estimatedSizeBytes
-        FROM systems.systems
-      `),
-      dbAsync.get(`
-        SELECT 
-          COUNT(*) as totalStations,
-          (COUNT(*) * 12 + LENGTH(GROUP_CONCAT(stationName)) / COUNT(*)) as estimatedSizeBytes
-        FROM stations.stations
-      `),
-      dbAsync.get(`
-        SELECT 
-          COUNT(*) as totalOrders,
-          (COUNT(*) * 16) as estimatedSizeBytes
-        FROM trade.commodities
-      `)
+    const [systemsInfo, stationsInfo, tradeInfo, systemsSize, stationsSize, tradeSize] = await Promise.all([
+      dbAsync.get('SELECT COUNT(*) as totalSystems FROM systems.systems'),
+      dbAsync.get('SELECT COUNT(*) as totalStations FROM stations.stations'),
+      dbAsync.get('SELECT COUNT(*) as totalOrders FROM trade.commodities'),
+      safeFileSize(EDDATA_SYSTEMS_DB),
+      safeFileSize(EDDATA_STATIONS_DB),
+      safeFileSize(EDDATA_TRADE_DB)
     ])
 
-    const totalSizeBytes = (systemsInfo?.estimatedSizeBytes || 0) +
-                          (stationsInfo?.estimatedSizeBytes || 0) +
-                          (tradeInfo?.estimatedSizeBytes || 0)
+    const totalSizeBytes = systemsSize + stationsSize + tradeSize
 
     ctx.body = {
       databases: {
         systems: {
           records: systemsInfo?.totalSystems || 0,
-          estimatedSizeBytes: Math.round(systemsInfo?.estimatedSizeBytes || 0),
-          estimatedSizeMB: Math.round((systemsInfo?.estimatedSizeBytes || 0) / 1024 / 1024 * 100) / 100
+          estimatedSizeBytes: systemsSize,
+          estimatedSizeMB: Math.round(systemsSize / 1024 / 1024 * 100) / 100
         },
         stations: {
           records: stationsInfo?.totalStations || 0,
-          estimatedSizeBytes: Math.round(stationsInfo?.estimatedSizeBytes || 0),
-          estimatedSizeMB: Math.round((stationsInfo?.estimatedSizeBytes || 0) / 1024 / 1024 * 100) / 100
+          estimatedSizeBytes: stationsSize,
+          estimatedSizeMB: Math.round(stationsSize / 1024 / 1024 * 100) / 100
         },
         trade: {
           records: tradeInfo?.totalOrders || 0,
-          estimatedSizeBytes: Math.round(tradeInfo?.estimatedSizeBytes || 0),
-          estimatedSizeMB: Math.round((tradeInfo?.estimatedSizeBytes || 0) / 1024 / 1024 * 100) / 100
+          estimatedSizeBytes: tradeSize,
+          estimatedSizeMB: Math.round(tradeSize / 1024 / 1024 * 100) / 100
         }
       },
       summary: {
         totalRecords: (systemsInfo?.totalSystems || 0) + (stationsInfo?.totalStations || 0) + (tradeInfo?.totalOrders || 0),
-        totalEstimatedSizeBytes: Math.round(totalSizeBytes),
+        totalEstimatedSizeBytes: totalSizeBytes,
         totalEstimatedSizeMB: Math.round(totalSizeBytes / 1024 / 1024 * 100) / 100,
         totalEstimatedSizeGB: Math.round(totalSizeBytes / 1024 / 1024 / 1024 * 100) / 100
       },
-      timestamp: new Date().toISOString(),
-      note: 'Size estimates are approximate and based on record counts and average field lengths'
+      timestamp: new Date().toISOString()
     }
   } catch (error) {
     console.warn('⚠️  Database size unavailable:', error.message)

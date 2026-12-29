@@ -27,6 +27,8 @@ console.log(_ts())
 // Initalise default value for env vars before other imports
 console.log('Configuring environment …')
 const {
+  EDDATA_DOMAIN,
+  EDDATA_ALLOWED_ORIGINS,
   EDDATA_API_DEFAULT_CACHE_CONTROL,
   EDDATA_API_BASE_URL,
   EDDATA_API_LOCAL_PORT,
@@ -53,48 +55,35 @@ const router = require('./router')
   app.use(koaBodyParser())
   app.proxy = true // Proxy headers should be passed through
 
-  // CORS configuration - allow requests from eddata.dev domains
+  // CORS configuration - allow configured origins (default: eddata.app)
+  const escapedDomain = EDDATA_DOMAIN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const subdomainPattern = new RegExp(`^https:\\/\\/[a-z0-9-]+\\.${escapedDomain}$`)
+
   app.use(koaCors({
     origin: (ctx) => {
-      const allowedOrigins = [
-        'https://eddata.dev',
-        'https://www.eddata.dev',
-        'https://auth.eddata.dev',
-        'http://localhost:3000',
-        'http://localhost:3001'
-      ]
       const origin = ctx.request.header.origin
-
-      // Allow requests without origin (server-to-server, curl, etc.)
-      if (!origin) {
-        return '*'
-      }
-
-      // Allow exact matches
-      if (allowedOrigins.includes(origin)) {
+      if (!origin) return ''
+      if (EDDATA_ALLOWED_ORIGINS.includes(origin) || subdomainPattern.test(origin)) {
         return origin
       }
-
-      // Allow any eddata.dev subdomain
-      if (origin.match(/^https?:\/\/[a-z0-9-]+\.eddata\.dev$/)) {
+      if (process.env.NODE_ENV !== 'production' && /^http:\/\/localhost:\d+$/.test(origin)) {
         return origin
       }
-
-      return allowedOrigins[0]
+      return ''
     },
     credentials: true,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
-    allowHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization'],
-    maxAge: 86400 // 24 hours
+    allowHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'X-Admin-Token'],
+    maxAge: 86400
   }))
 
-  // Set default headers
+  // Set default security & cache headers
   app.use((ctx, next) => {
     ctx.set('EDData-API-Version', `${Package.version}`)
-
-    // Cache headers encourage caching, but with a short period (and use of state-while-revalidate)
+    ctx.set('X-Content-Type-Options', 'nosniff')
+    ctx.set('X-Frame-Options', 'DENY')
+    ctx.set('Referrer-Policy', 'no-referrer')
     ctx.set('Cache-Control', EDDATA_API_DEFAULT_CACHE_CONTROL)
-
     return next()
   })
 
