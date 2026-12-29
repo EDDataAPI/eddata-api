@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.6.0)
+- Added Mining API v2 endpoints (`router/api/mining.js`) querying `locations.rings` and `locations.ring_hotspots`:
+  - `GET /v2/mining/commodities` — list all tracked hotspot minerals with ring/hotspot counts & max overlap.
+  - `GET /v2/mining/hotspots` — filter by `commodity`, `systemName` / `x,y,z`, `maxDistance`, `ringClass`, `reserveLevel`, `minCount`, and `limit`, automatically enriched with top live station sell prices (`bestSell`).
+  - `GET /v2/mining/rings` — find planetary rings by `ringClass`, `reserveLevel`, and distance.
+  - `GET /v2/system/name/{systemName}/rings` — list all rings and nested hotspots for a star system.
+- Documented all Mining endpoints in `/v2/endpoints`, `/openapi.json`, and `/openapi.yaml`.
+
 ### Added (1.5.0)
 - Added internal-only Prometheus `/metrics` endpoint (`@prometheus-io/client`, `lib/metrics.js`) exposing default Node.js runtime metrics, HTTP request counts and latency histograms per route/status, rate-limit counters, and error counts.
 

@@ -26,7 +26,8 @@ const routes = {
   systemsCommodity: require('./api/systems/commodity'),
   markets: require('./api/markets'),
   stations: require('./api/stations'),
-  search: require('./api/search')
+  search: require('./api/search'),
+  mining: require('./api/mining')
 }
 const router = new KoaRouter()
 const dbAsync = require('../lib/db/db-async')
@@ -98,6 +99,12 @@ const endpointsHandler = (ctx, next) => {
     search: [
       { method: 'GET', path: '/v2/search/system/name/{searchTerm}', description: 'Search systems by name' },
       { method: 'GET', path: '/v2/search/station/name/{searchTerm}', description: 'Search stations by name' }
+    ],
+    mining: [
+      { method: 'GET', path: '/v2/mining/commodities', description: 'List all tracked ring hotspot minerals with totals' },
+      { method: 'GET', path: '/v2/mining/hotspots', description: 'Find mining ring hotspots by commodity, distance, ringClass, reserveLevel & minCount (includes top sell stations)' },
+      { method: 'GET', path: '/v2/mining/rings', description: 'Find planetary rings by ringClass, reserveLevel & distance' },
+      { method: 'GET', path: '/v2/system/name/{systemName}/rings', description: 'List all planetary rings and hotspots in a system' }
     ]
   }
 
@@ -512,5 +519,6 @@ routes.systemsCommodity(router)
 routes.markets(router)
 routes.stations(router)
 routes.search(router)
+routes.mining(router)
 
 module.exports = router
