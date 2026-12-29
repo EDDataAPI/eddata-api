@@ -93,10 +93,34 @@ function isMissingTableError (err) {
   return Boolean(err && typeof err.message === 'string' && err.message.includes('no such table'))
 }
 
-async function fetchBestSellForCommodity (commodity, origin) {
+async function fetchBestSellForCommodity (commodity, origin, maxSellDistance = null) {
   if (!commodity) return null
   try {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()
+    const where = [
+      'c.commodityName = @commodity',
+      'c.sellPrice > 0',
+      'c.demand > 0',
+      'c.updatedAt >= @cutoff',
+      "(s.stationType IS NULL OR s.stationType != 'FleetCarrier')"
+    ]
+    const params = { commodity, cutoff }
+
+    if (origin && Number.isFinite(maxSellDistance) && maxSellDistance > 0) {
+      where.push('s.systemX BETWEEN @minX AND @maxX')
+      where.push('s.systemY BETWEEN @minY AND @maxY')
+      where.push('s.systemZ BETWEEN @minZ AND @maxZ')
+      params.minX = origin.x - maxSellDistance
+      params.maxX = origin.x + maxSellDistance
+      params.minY = origin.y - maxSellDistance
+      params.maxY = origin.y + maxSellDistance
+      params.minZ = origin.z - maxSellDistance
+      params.maxZ = origin.z + maxSellDistance
+    }
+
+    const sqlLimit = (origin && Number.isFinite(maxSellDistance) && maxSellDistance > 0) ? 50 : 5
+    params.sqlLimit = sqlLimit
+
     const rows = await dbAsync.all(`
       SELECT
         c.marketId,
@@ -113,17 +137,13 @@ async function fetchBestSellForCommodity (commodity, origin) {
         s.systemZ
       FROM trade.commodities c
       JOIN stations.stations s ON s.marketId = c.marketId
-      WHERE c.commodityName = @commodity
-        AND c.sellPrice > 0
-        AND c.demand > 0
-        AND c.updatedAt >= @cutoff
-        AND (s.stationType IS NULL OR s.stationType != 'FleetCarrier')
+      WHERE ${where.join(' AND ')}
       ORDER BY c.sellPrice DESC
-      LIMIT 5
-    `, { commodity, cutoff })
+      LIMIT @sqlLimit
+    `, params)
 
-    if (!rows || rows.length === 0) return null
-    return rows.map(r => ({
+    if (!rows || rows.length === 0) return []
+    let mapped = rows.map(r => ({
       marketId: r.marketId,
       stationName: r.stationName,
       stationType: r.stationType,
@@ -137,6 +157,14 @@ async function fetchBestSellForCommodity (commodity, origin) {
         : null,
       updatedAt: r.updatedAt
     }))
+
+    if (origin && Number.isFinite(maxSellDistance) && maxSellDistance > 0) {
+      mapped = mapped
+        .filter(r => r.distance !== null && r.distance <= maxSellDistance)
+        .slice(0, 5)
+    }
+
+    return mapped
   } catch {
     return null
   }
@@ -178,6 +206,10 @@ module.exports = (router) => {
     const minCount = Math.max(1, Math.min(20, parseInt(q.minCount, 10) || 1))
     const limit = Math.max(1, Math.min(100, parseInt(q.limit, 10) || 30))
     const maxDistance = Math.max(1, Math.min(2000, parseFloat(q.maxDistance) || 150))
+    const rawMaxSell = q.maxSellDistance !== undefined ? parseFloat(q.maxSellDistance) : null
+    const maxSellDistance = rawMaxSell !== null && Number.isFinite(rawMaxSell)
+      ? (rawMaxSell <= 0 ? null : Math.max(1, Math.min(2000, rawMaxSell)))
+      : maxDistance
     const { origin, notFoundSystem } = await resolveOrigin(q)
 
     if (notFoundSystem) {
@@ -281,7 +313,7 @@ module.exports = (router) => {
           .slice(0, limit)
       }
 
-      const bestSell = commodity ? await fetchBestSellForCommodity(commodity, origin) : null
+      const bestSell = commodity ? await fetchBestSellForCommodity(commodity, origin, maxSellDistance) : null
 
       ctx.body = {
         commodity: commodity || null,
@@ -291,6 +323,7 @@ module.exports = (router) => {
           reserveLevel,
           minCount,
           maxDistance: origin ? maxDistance : null,
+          maxSellDistance: origin ? maxSellDistance : null,
           limit
         },
         count: results.length,

@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.6.4)
+- Added `maxSellDistance` query parameter to `GET /v2/mining/hotspots` (and OpenAPI 3.1 spec) so `bestSell` stations respect distance filtering (defaults to `maxDistance` when a reference system/coords are provided; pass `maxSellDistance=150` to sell further out or `maxSellDistance=0` for galaxy-wide).
+
 ### Fixed (1.6.3)
 - Fixed `bestSell` in `GET /v2/mining/hotspots` querying `trade.commodities` instead of non-existent `trade.trade` table so top live sell stations are always populated.
 - Returned `404 Not Found` when an unknown `systemName` is supplied to `/v2/mining/hotspots`, `/v2/mining/rings`, or `/v2/system/name/{systemName}/rings` instead of silently falling back to galaxy-wide or empty results.
