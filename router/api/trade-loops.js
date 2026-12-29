@@ -62,7 +62,37 @@ module.exports = (router) => {
 
     const stationFilterSql = stationWhere.join(' AND ')
 
-    // Pull candidate exports (buy here) and imports (sell here) from eligible stations
+    // Step 1: Find top commodities in the search area that actually have BOTH buyers and sellers with profitable spread
+    const spreadRows = await dbAsync.all(`
+      SELECT
+        c.commodityName,
+        MAX(CASE WHEN c.sellPrice > 0 AND c.demand >= @minDemand THEN c.sellPrice ELSE 0 END) -
+        MIN(CASE WHEN c.buyPrice > 0 AND c.stock >= @minSupply THEN c.buyPrice ELSE 999999999 END) AS spread
+      FROM trade.commodities c
+      JOIN stations.stations s ON s.marketId = c.marketId
+      WHERE c.updatedAt >= @cutoff
+        AND ${stationFilterSql}
+      GROUP BY c.commodityName
+      HAVING spread >= 500
+      ORDER BY spread DESC
+      LIMIT 40
+    `, params)
+
+    if (!spreadRows || spreadRows.length === 0) {
+      ctx.body = {
+        origin,
+        filters: { maxDistance: origin ? maxDistance : null, maxHopDistance, minLandingPadSize, minSupply, minDemand, maxDaysAgo, fleetCarriers: includeCarriers, limit },
+        count: 0,
+        results: []
+      }
+      return
+    }
+
+    const commPlaceholders = spreadRows.map((_, i) => `@comm${i}`).join(', ')
+    const commParams = { ...params }
+    spreadRows.forEach((r, i) => { commParams[`comm${i}`] = r.commodityName })
+
+    // Step 2: Pull exports and imports ONLY for those profitable commodities
     const [exportsRows, importsRows] = await Promise.all([
       dbAsync.all(`
         SELECT
@@ -71,11 +101,11 @@ module.exports = (router) => {
           s.systemName, s.systemX, s.systemY, s.systemZ
         FROM trade.commodities c
         JOIN stations.stations s ON s.marketId = c.marketId
-        WHERE c.buyPrice > 0 AND c.stock >= @minSupply AND c.updatedAt >= @cutoff
+        WHERE c.commodityName IN (${commPlaceholders})
+          AND c.buyPrice > 0 AND c.stock >= @minSupply AND c.updatedAt >= @cutoff
           AND ${stationFilterSql}
-        ORDER BY c.buyPrice ASC
-        LIMIT 4000
-      `, params),
+        ORDER BY c.commodityName, c.buyPrice ASC
+      `, commParams),
       dbAsync.all(`
         SELECT
           c.marketId, c.commodityName, c.sellPrice, c.demand, c.updatedAt,
@@ -83,11 +113,11 @@ module.exports = (router) => {
           s.systemName, s.systemX, s.systemY, s.systemZ
         FROM trade.commodities c
         JOIN stations.stations s ON s.marketId = c.marketId
-        WHERE c.sellPrice > 5000 AND c.demand >= @minDemand AND c.updatedAt >= @cutoff
+        WHERE c.commodityName IN (${commPlaceholders})
+          AND c.sellPrice > 0 AND c.demand >= @minDemand AND c.updatedAt >= @cutoff
           AND ${stationFilterSql}
-        ORDER BY c.sellPrice DESC
-        LIMIT 4000
-      `, params)
+        ORDER BY c.commodityName, c.sellPrice DESC
+      `, commParams)
     ])
 
     // Index exports and imports by commodity
@@ -118,7 +148,7 @@ module.exports = (router) => {
         for (const sell of topSellers) {
           if (buy.marketId === sell.marketId) continue
           const profitPerTon = sell.sellPrice - buy.buyPrice
-          if (profitPerTon < 2000) continue
+          if (profitPerTon < 500) continue
 
           const hopDist = getDistance(
             [buy.systemX, buy.systemY, buy.systemZ],

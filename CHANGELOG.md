@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.7.1)
+- Improved `GET /v2/trade/loops` to select the top 40 commodities with both active supply and demand before pairing A↔B legs, preventing empty results from mismatched buy/sell price slices.
+
 ### Added (1.7.0)
 - Added **Shipyard & Outfitting API v2** (`router/api/shipyard.js`):
   - `GET /v2/shipyard/ships`, `GET /v2/shipyard/ship/{shipName}`
