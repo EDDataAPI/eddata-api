@@ -29,6 +29,7 @@ const apiRateLimiter = new RateLimiterMemory({ points: 180, duration: 60 })
 logger.info('Loading libraries …')
 const router = require('./router')
 const metrics = require('./lib/metrics')
+const { renderApiLandingHtml } = require('./lib/landing-page')
 
 ;(async () => {
   // Start web service
@@ -59,7 +60,14 @@ const metrics = require('./lib/metrics')
   }))
 
   // Security headers via koa-helmet & cache headers
-  app.use(helmet())
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"]
+      }
+    }
+  }))
   app.use(async (ctx, next) => {
     ctx.set('EDData-API-Version', `${Package.version}`)
     ctx.set('Cache-Control', EDDATA_API_DEFAULT_CACHE_CONTROL)
@@ -104,8 +112,25 @@ const metrics = require('./lib/metrics')
 
   app.use(koaCompress())
 
-  router.get('/', async (ctx) => { ctx.body = await printStats() })
-  router.get('/api', async (ctx) => { ctx.body = await printStats() })
+  const rootHandler = async (ctx) => {
+    const wantsHtml = ctx.get('Accept').includes('text/html') && ctx.query.format !== 'text'
+    if (!wantsHtml) {
+      ctx.type = 'text/plain; charset=utf-8'
+      ctx.body = await printStats()
+      return
+    }
+    let stats = {}
+    try {
+      const data = await fsPromises.readFile(path.join(EDDATA_CACHE_DIR, 'database-stats.json'), 'utf8')
+      stats = JSON.parse(data)
+    } catch {}
+    ctx.set('Cache-Control', 'public, max-age=30')
+    ctx.type = 'text/html; charset=utf-8'
+    ctx.body = renderApiLandingHtml({ version: Package.version, stats })
+  }
+
+  router.get('/', rootHandler)
+  router.get('/api', rootHandler)
 
   // Internal-only Prometheus metrics endpoint
   router.get('/metrics', async (ctx) => {

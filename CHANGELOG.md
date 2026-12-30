@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.9.0)
+- Added a sleek dark Elite-Dangerous-styled HTML landing page (`lib/landing-page.js`) served on `GET /` (`https://api.eddata.app/`) for browser requests (`Accept: text/html`), featuring live database stats and clickable quick-test links for v2 endpoints & OpenAPI specs while keeping `text/plain` responses for `fetch`/`curl` and `/?format=text`.
+
 ### Changed (1.8.0) — Node.js 26 Modernization & Cleanup
 - Replaced `dotenv` with native Node.js 26 `process.loadEnvFile()` in `lib/consts.js`.
 - Added native `node --test` unit test suite (`tests/powerplay.test.js`) to `npm test`.
