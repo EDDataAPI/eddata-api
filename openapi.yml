@@ -1503,6 +1503,29 @@ components:
           type: number
           format: double
           example: 0.0
+        powerplayState:
+          type: string
+          nullable: true
+          description: Current Powerplay state reported by EDDN FSDJump/Location messages (e.g. "Exploited", "Fortified", "Stronghold", "Unoccupied"), or null when unknown/unoccupied.
+          example: "Stronghold"
+        controllingPower:
+          type: string
+          nullable: true
+          description: Controlling Galactic Power name, or null when uncontrolled/unknown.
+          example: "Aisling Duval"
+        powers:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: JSON array of Galactic Powers present in or contesting the system, or null when absent/unknown.
+          example: ["Aisling Duval"]
+        powerplayUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: ISO 8601 UTC timestamp of the EDDN FSDJump or Location message that last reported Powerplay data for this system, or null when unknown. Never falls back to market updatedAt.
+          example: "2026-12-30T12:00:00.000Z"
         updatedAt:
           type: string
           format: date-time
@@ -1745,6 +1768,40 @@ components:
         systemZ:
           type: number
           format: double
+        prohibited:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: JSON array of prohibited commodity names at this station, or null when unavailable.
+        carrierDockingAccess:
+          type: string
+          nullable: true
+          enum: ["all", "squadronFriends", "none", null]
+          description: Fleet Carrier docking access level, or null if not a Fleet Carrier.
+        powerplayState:
+          type: string
+          nullable: true
+          description: Current Powerplay state of the station's star system, or null when unknown/unoccupied.
+          example: "Stronghold"
+        controllingPower:
+          type: string
+          nullable: true
+          description: Controlling Galactic Power of the station's star system, or null when uncontrolled/unknown.
+          example: "Aisling Duval"
+        powers:
+          type: array
+          items:
+            type: string
+          nullable: true
+          description: JSON array of Galactic Powers present in the station's star system, or null when absent/unknown.
+          example: ["Aisling Duval"]
+        powerplayUpdatedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: ISO 8601 UTC timestamp of the EDDN FSDJump or Location message that last reported Powerplay data for the station's system, or null when unknown. Distinct from the market row updatedAt and never filled with it.
+          example: "2026-12-30T12:00:00.000Z"
         buyPrice:
           type: integer
         demand:

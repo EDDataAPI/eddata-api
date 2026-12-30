@@ -57,6 +57,10 @@ module.exports = (router) => {
         s.systemZ,
         s.prohibited,
         s.carrierDockingAccess,
+        sys.powerplayState,
+        sys.controllingPower,
+        sys.powers,
+        sys.powerplayUpdatedAt,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -66,17 +70,20 @@ module.exports = (router) => {
         c.stockBracket,
         c.updatedAt
       FROM stations.stations s
-        LEFT JOIN trade.commodities c ON s.marketId = c.marketId 
+        LEFT JOIN trade.commodities c ON s.marketId = c.marketId
+        LEFT JOIN systems.systems sys ON s.systemAddress = sys.systemAddress
       WHERE s.systemAddress = @systemAddress
         AND c.commodityName = @commodityName
         AND c.updatedAtDay > '${getISODate(`-${validatedMaxDaysAgo}`)}'
       ORDER BY s.stationName
       `, { systemAddress: system.systemAddress, commodityName: commodityName.toLowerCase() })
 
-    // Parse prohibited field from JSON string to array
+    // Parse prohibited and powers fields from JSON string to array
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
-      prohibited: safeParseProhibited(commodity.prohibited)
+      prohibited: safeParseProhibited(commodity.prohibited),
+      powers: safeParseProhibited(commodity.powers),
+      powerplayUpdatedAt: commodity.powerplayUpdatedAt ?? null
     }))
 
     ctx.body = parsedCommodities
@@ -144,6 +151,7 @@ module.exports = (router) => {
         sys.powerplayState,
         sys.controllingPower,
         sys.powers,
+        sys.powerplayUpdatedAt,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -183,7 +191,8 @@ module.exports = (router) => {
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
       prohibited: safeParseProhibited(commodity.prohibited),
-      powers: safeParseProhibited(commodity.powers)
+      powers: safeParseProhibited(commodity.powers),
+      powerplayUpdatedAt: commodity.powerplayUpdatedAt ?? null
     }))
 
     ctx.body = parsedCommodities
@@ -252,6 +261,7 @@ module.exports = (router) => {
         sys.powerplayState,
         sys.controllingPower,
         sys.powers,
+        sys.powerplayUpdatedAt,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -291,7 +301,8 @@ module.exports = (router) => {
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
       prohibited: safeParseProhibited(commodity.prohibited),
-      powers: safeParseProhibited(commodity.powers)
+      powers: safeParseProhibited(commodity.powers),
+      powerplayUpdatedAt: commodity.powerplayUpdatedAt ?? null
     }))
 
     ctx.body = parsedCommodities

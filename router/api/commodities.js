@@ -157,6 +157,7 @@ module.exports = (router) => {
         sys.powerplayState,
         sys.controllingPower,
         sys.powers,
+        sys.powerplayUpdatedAt,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -179,7 +180,8 @@ module.exports = (router) => {
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
       prohibited: safeParseProhibited(commodity.prohibited),
-      powers: safeParseProhibited(commodity.powers)
+      powers: safeParseProhibited(commodity.powers),
+      powerplayUpdatedAt: commodity.powerplayUpdatedAt ?? null
     }))
 
     ctx.body = parsedCommodities
@@ -274,6 +276,7 @@ module.exports = (router) => {
         sys.powerplayState,
         sys.controllingPower,
         sys.powers,
+        sys.powerplayUpdatedAt,
         c.buyPrice,
         c.demand,
         c.demandBracket,
@@ -296,7 +299,8 @@ module.exports = (router) => {
     const parsedCommodities = commodities.map(commodity => ({
       ...commodity,
       prohibited: safeParseProhibited(commodity.prohibited),
-      powers: safeParseProhibited(commodity.powers)
+      powers: safeParseProhibited(commodity.powers),
+      powerplayUpdatedAt: commodity.powerplayUpdatedAt ?? null
     }))
 
     ctx.body = parsedCommodities

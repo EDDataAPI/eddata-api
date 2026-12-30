@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.7.5)
+- Added `powerplayUpdatedAt` (ISO 8601 UTC timestamp from EDDN `FSDJump`/`Location`, or `null` when unknown — never filled with market `updatedAt`) to all system and market responses that return Powerplay fields (`/v2/system/...`, `/v2/system/.../nearby`, `/v2/system/.../commodities*`, `/v2/system/.../commodity/name/...*`, `/v2/commodity/name/.../imports|exports`).
+- Documented `powerplayState`, `controllingPower`, `powers`, and `powerplayUpdatedAt` on `System` and `CommodityOrder` schemas in `/openapi.json` and `/openapi.yaml`.
+
+### Changed (1.7.5)
+- Normalized `powers` on `/v2/system/...` and `/v2/system/.../nearby` to return a parsed JSON array (`string[] | null`) instead of a raw JSON string, matching market endpoints.
+
 ### Fixed (1.7.4)
 - Set `Cache-Control: no-store` on all `4xx`/`5xx` API responses in `index.js` so transient errors are never cached by browsers or edge proxies.
 

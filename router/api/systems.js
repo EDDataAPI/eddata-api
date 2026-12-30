@@ -284,7 +284,7 @@ module.exports = (router) => {
     maxDistance = parseInt(maxDistance, 10)
 
     const nearbySectors = getNearbySystemSectors(systemX, systemY, systemZ, maxDistance)
-    ctx.body = await dbAsync.all(`
+    const nearbySystems = await dbAsync.all(`
       SELECT
         *,
         ROUND(SQRT(POWER(systemX-@systemX,2)+POWER(systemY-@systemY,2)+POWER(systemZ-@systemZ,2))) AS distance
@@ -300,6 +300,11 @@ module.exports = (router) => {
       systemAddress: system.systemAddress,
       maxDistance
     })
+    ctx.body = nearbySystems.map(row => ({
+      ...row,
+      powers: safeParseProhibited(row.powers),
+      powerplayUpdatedAt: row.powerplayUpdatedAt ?? null
+    }))
   })
 
   // Get nearest system with specific service
