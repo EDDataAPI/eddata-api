@@ -1,6 +1,6 @@
 {
   "name": "eddata-api",
-  "version": "1.7.5",
+  "version": "1.8.0",
   "description": "EDData API provides REST API access to Elite Dangerous data collected from EDDN",
   "main": "index.js",
   "scripts": {
@@ -9,8 +9,8 @@
     "dev:local": "cross-env NODE_ENV=development EDDATA_API_BASE_URL=http://localhost:3001/api node index.js",
     "lint": "npx standard",
     "lint:fix": "npx standard --fix",
-    "test": "node --check index.js && node --check router/index.js && node --check lib/db/db-async.js && node --check lib/db/db-async-worker.js",
-    "docker:build": "bash scripts/build-docker.sh",
+    "test": "node --check index.js && node --check router/index.js && node --check lib/db/db-async.js && node --check lib/db/db-async-worker.js && node --test tests/*.test.js",
+    "docker:build": "docker build -t eddata-api .",
     "docker:logs": "docker compose logs -f"
   },
   "repository": {
@@ -28,7 +28,6 @@
     "@koa/router": "^15.7.2",
     "@prometheus-io/client": "^0.16.1",
     "better-sqlite3": "^13.2.0",
-    "dotenv": "^17.4.2",
     "koa": "^3.3.1",
     "koa-compress": "^5.3.0",
     "koa-helmet": "^9.0.0",
@@ -43,6 +42,6 @@
   },
   "engines": {
     "npm": ">=10.8.0",
-    "node": ">=24.0.0"
+    "node": ">=26.0.0"
   }
 }

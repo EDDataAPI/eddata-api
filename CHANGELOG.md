@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (1.8.0) — Node.js 26 Modernization & Cleanup
+- Replaced `dotenv` with native Node.js 26 `process.loadEnvFile()` in `lib/consts.js`.
+- Added native `node --test` unit test suite (`tests/powerplay.test.js`) to `npm test`.
+- Removed obsolete manual scripts (`scripts/deploy.js`, `scripts/build-docker.sh`).
+- Optimized `Dockerfile` to install production dependencies directly (`npm ci --omit=dev`) and run `CMD ["node", "index.js"]` for lower RAM usage and direct `SIGTERM` graceful shutdown; bumped `engines.node` to `>=26.0.0`.
+
 ### Added (1.7.5)
 - Added `powerplayUpdatedAt` (ISO 8601 UTC timestamp from EDDN `FSDJump`/`Location`, or `null` when unknown — never filled with market `updatedAt`) to all system and market responses that return Powerplay fields (`/v2/system/...`, `/v2/system/.../nearby`, `/v2/system/.../commodities*`, `/v2/system/.../commodity/name/...*`, `/v2/commodity/name/.../imports|exports`).
 - Documented `powerplayState`, `controllingPower`, `powers`, and `powerplayUpdatedAt` on `System` and `CommodityOrder` schemas in `/openapi.json` and `/openapi.yaml`.
