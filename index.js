@@ -60,10 +60,13 @@ const metrics = require('./lib/metrics')
 
   // Security headers via koa-helmet & cache headers
   app.use(helmet())
-  app.use((ctx, next) => {
+  app.use(async (ctx, next) => {
     ctx.set('EDData-API-Version', `${Package.version}`)
     ctx.set('Cache-Control', EDDATA_API_DEFAULT_CACHE_CONTROL)
-    return next()
+    await next()
+    if (ctx.status >= 400) {
+      ctx.set('Cache-Control', 'no-store')
+    }
   })
 
   // Global IP rate limiting via rate-limiter-flexible (skip health & internal metrics)

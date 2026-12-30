@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.7.4)
+- Set `Cache-Control: no-store` on all `4xx`/`5xx` API responses in `index.js` so transient errors are never cached by browsers or edge proxies.
+
 ### Fixed (1.7.3)
 - Added the 7 missing station service mappings (`apex-interstellar`, `bartender`, `contacts`, `engineer`, `frontline-solutions`, `pioneer-supplies`, `vista-genomics`) to `/v2/system/.../nearest/:serviceType`, eliminating 404 errors on system detail pages.
 
