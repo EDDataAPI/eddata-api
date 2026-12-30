@@ -313,16 +313,23 @@ module.exports = (router) => {
       const { minLandingPadSize = 1 } = ctx.query
 
       const serviceTypes = {
+        'apex-interstellar': 'apexInterstellar',
+        bartender: 'bartender',
+        'black-market': 'blackMarket',
+        contacts: 'contacts',
+        engineer: 'engineer',
+        'frontline-solutions': 'frontlineSolutions',
         'interstellar-factors': 'interstellarFactors',
         'material-trader': 'materialTrader',
-        'technology-broker': 'technologyBroker',
-        'black-market': 'blackMarket',
-        'universal-cartographics': 'universalCartographics',
+        outfitting: 'outfitting',
+        'pioneer-supplies': 'pioneerSupplies',
         refuel: 'refuel',
         repair: 'repair',
+        'search-and-rescue': 'searchAndRescue',
         shipyard: 'shipyard',
-        outfitting: 'outfitting',
-        'search-and-rescue': 'searchAndRescue'
+        'technology-broker': 'technologyBroker',
+        'universal-cartographics': 'universalCartographics',
+        'vista-genomics': 'vistaGenomics'
       }
       if (!serviceTypes[serviceType]) return NotFoundResponse(ctx, 'Service unknown')
 
