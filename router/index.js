@@ -13,6 +13,7 @@ const {
   EDDATA_BACKUP_DIR,
   EDDATA_DOWNLOADS_DIR,
   EDDATA_SYSTEMS_DB,
+  EDDATA_LOCATIONS_DB,
   EDDATA_STATIONS_DB,
   EDDATA_TRADE_DB
 } = require('../lib/consts')
@@ -277,16 +278,32 @@ async function safeFileSize (filePath) {
 // Database size endpoints (uses real fs.stat sizes instead of OOM-prone GROUP_CONCAT over 150M rows)
 const databaseSizeHandler = async (ctx, next) => {
   try {
-    const [systemsInfo, stationsInfo, tradeInfo, systemsSize, stationsSize, tradeSize] = await Promise.all([
+    const [
+      systemsInfo,
+      stationsInfo,
+      tradeInfo,
+      ringsInfo,
+      systemsSize,
+      locationsSize,
+      stationsSize,
+      tradeSize
+    ] = await Promise.all([
       dbAsync.get('SELECT COUNT(*) as totalSystems FROM systems.systems'),
       dbAsync.get('SELECT COUNT(*) as totalStations FROM stations.stations'),
       dbAsync.get('SELECT COUNT(*) as totalOrders FROM trade.commodities'),
+      dbAsync.get('SELECT COUNT(*) as totalRings FROM locations.rings').catch(() => ({ totalRings: 0 })),
       safeFileSize(EDDATA_SYSTEMS_DB),
+      safeFileSize(EDDATA_LOCATIONS_DB),
       safeFileSize(EDDATA_STATIONS_DB),
       safeFileSize(EDDATA_TRADE_DB)
     ])
 
-    const totalSizeBytes = systemsSize + stationsSize + tradeSize
+    const totalSizeBytes = systemsSize + locationsSize + stationsSize + tradeSize
+    const totalRecords =
+      (systemsInfo?.totalSystems || 0) +
+      (ringsInfo?.totalRings || 0) +
+      (stationsInfo?.totalStations || 0) +
+      (tradeInfo?.totalOrders || 0)
 
     ctx.body = {
       databases: {
@@ -294,6 +311,11 @@ const databaseSizeHandler = async (ctx, next) => {
           records: systemsInfo?.totalSystems || 0,
           estimatedSizeBytes: systemsSize,
           estimatedSizeMB: Math.round(systemsSize / 1024 / 1024 * 100) / 100
+        },
+        locations: {
+          records: ringsInfo?.totalRings || 0,
+          estimatedSizeBytes: locationsSize,
+          estimatedSizeMB: Math.round(locationsSize / 1024 / 1024 * 100) / 100
         },
         stations: {
           records: stationsInfo?.totalStations || 0,
@@ -307,7 +329,7 @@ const databaseSizeHandler = async (ctx, next) => {
         }
       },
       summary: {
-        totalRecords: (systemsInfo?.totalSystems || 0) + (stationsInfo?.totalStations || 0) + (tradeInfo?.totalOrders || 0),
+        totalRecords,
         totalEstimatedSizeBytes: totalSizeBytes,
         totalEstimatedSizeMB: Math.round(totalSizeBytes / 1024 / 1024 * 100) / 100,
         totalEstimatedSizeGB: Math.round(totalSizeBytes / 1024 / 1024 / 1024 * 100) / 100
@@ -321,6 +343,7 @@ const databaseSizeHandler = async (ctx, next) => {
     ctx.body = {
       databases: {
         systems: { records: 0, estimatedSizeBytes: 0, estimatedSizeMB: 0 },
+        locations: { records: 0, estimatedSizeBytes: 0, estimatedSizeMB: 0 },
         stations: { records: 0, estimatedSizeBytes: 0, estimatedSizeMB: 0 },
         trade: { records: 0, estimatedSizeBytes: 0, estimatedSizeMB: 0 }
       },

@@ -21,10 +21,39 @@ const fsPromises = require('fs/promises')
 const Koa = require('koa')
 const koaCompress = require('koa-compress')
 const koaCors = require('@koa/cors')
+const conditional = require('koa-conditional-get')
+const etag = require('koa-etag')
 const helmet = require('koa-helmet')
+const { LRUCache } = require('lru-cache')
 const { RateLimiterMemory } = require('rate-limiter-flexible')
 
 const apiRateLimiter = new RateLimiterMemory({ points: 180, duration: 60 })
+
+// Short-lived in-memory response cache for expensive aggregate GET endpoints
+const responseCache = new LRUCache({
+  max: 250,
+  ttl: 45 * 1000
+})
+
+const CACHEABLE_ROUTE_TTLS = [
+  { prefix: '/v2/shipyard/ships', ttl: 120 * 1000 },
+  { prefix: '/v2/outfitting/modules', ttl: 120 * 1000 },
+  { prefix: '/v2/stats/database/size', ttl: 60 * 1000 },
+  { prefix: '/v2/stats', ttl: 60 * 1000 },
+  { prefix: '/v2/news/commodities', ttl: 60 * 1000 },
+  { prefix: '/v2/mining/hotspots', ttl: 45 * 1000 },
+  { prefix: '/v2/trade/loops', ttl: 45 * 1000 }
+]
+
+function getCacheTtlForPath (reqPath) {
+  const normalized = reqPath.replace(/^\/api(?=\/v2\/)/, '')
+  for (const entry of CACHEABLE_ROUTE_TTLS) {
+    if (normalized === entry.prefix || normalized.startsWith(`${entry.prefix}?`)) {
+      return entry.ttl
+    }
+  }
+  return 0
+}
 
 logger.info('Loading libraries …')
 const router = require('./router')
@@ -111,6 +140,55 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
   })
 
   app.use(koaCompress())
+  app.use(conditional())
+  app.use(etag())
+
+  // Backpressure handler for Piscina worker queue saturation
+  app.use(async (ctx, next) => {
+    try {
+      await next()
+    } catch (err) {
+      if (err?.message && err.message.includes('Task queue is at limit')) {
+        ctx.status = 503
+        ctx.set('Retry-After', '5')
+        ctx.body = {
+          status: 'overloaded',
+          message: 'Database worker queue is temporarily busy, please retry shortly'
+        }
+        return
+      }
+      throw err
+    }
+  })
+
+  // In-memory LRU response cache for hot aggregate GET endpoints
+  app.use(async (ctx, next) => {
+    if (ctx.method !== 'GET') {
+      await next()
+      return
+    }
+    const ttl = getCacheTtlForPath(ctx.path)
+    if (!ttl) {
+      await next()
+      return
+    }
+    const cacheKey = ctx.originalUrl
+    const cached = responseCache.get(cacheKey)
+    if (cached !== undefined) {
+      ctx.set('X-Cache', 'HIT')
+      ctx.type = cached.type
+      ctx.body = cached.body
+      return
+    }
+    await next()
+    if (ctx.status === 200 && ctx.body !== undefined && !Buffer.isBuffer(ctx.body)) {
+      responseCache.set(cacheKey, {
+        type: ctx.type || 'application/json',
+        body: ctx.body
+      }, { ttl })
+      ctx.set('X-Cache', 'MISS')
+    }
+  })
 
   const rootHandler = async (ctx) => {
     const wantsHtml = ctx.get('Accept').includes('text/html') && ctx.query.format !== 'text'
