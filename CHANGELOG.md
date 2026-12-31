@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.10.1)
+- Fixed CommonJS interop for `koa-etag` / `koa-conditional-get` (`mod.default || mod`) in `index.js` under Node.js 26.
+
 ### Added (1.10.0) — LRU Response Cache, ETag, `locations.db` Size & Worker Backpressure
 - Added in-memory `lru-cache` middleware (`X-Cache: HIT|MISS`, 45–120s TTL) plus `koa-conditional-get` & `koa-etag` (`304 Not Modified`) in `index.js` for hot aggregate GET endpoints (`/v2/trade/loops`, `/v2/mining/hotspots`, `/v2/shipyard/ships`, `/v2/outfitting/modules`, `/v2/stats`, `/v2/stats/database/size`, `/v2/news/commodities`).
 - Added `maxQueue: 64` to the Piscina SQLite worker pool (`lib/db/db-async.js`) with graceful `503 Service Unavailable` (`Retry-After: 5`) backpressure under heavy bursts.
