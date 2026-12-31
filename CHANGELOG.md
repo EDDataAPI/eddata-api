@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security & Fixed (1.11.0) — Deep Audit Hardening & SQLite Worker Tuning
+- **CRITICAL DoS/OOM Fix (`router/api/systems.js`, `lib/system-sectors.js`):** Fixed single-request infinite loop / OOM crash on `/v2/system/.../nearby?maxDistance=` (`NaN !== NaN` loop) by strictly validating finite numeric `maxDistance`, replacing the `while` loop with a bounded `for` loop, and removing unused `nearbySectorsAsRawValues`.
+- **Rate-Limit & `/metrics` Hardening (`index.js`, `lib/metrics.js`):** Replaced `ctx.path.endsWith('/health')` bypass with an exact `RATE_LIMIT_EXEMPT` allowlist and restricted `/metrics` to private/loopback socket IPs without proxy headers.
+- **SQLite Worker Pool & Healthcheck Performance (`lib/db/db-async-worker.js`, `router/api/health.js`, `index.js`):** Applied per-schema `PRAGMA <schema>.cache_size` & `mmap_size` *after* `ATTACH DATABASE`, added a bounded 150-entry prepared statement LRU cache, replaced `process.exit(1)` with thrown errors, added graceful `dbAsync.destroy()` shutdown, and replaced 150M-row `COUNT(*)` in `/api/health/database` with O(1) `SELECT 1 LIMIT 1` probes.
+- **Input Validation, Search & Cache Fixes (`lib/utils/dates.js`, `router/api/commodities.js`, `router/api/search.js`, `router/api/mining.js`, `router/api/shipyard.js`, `router/index.js`, `lib/consts.js`):** Guarded `getISOTimestamp()` and `maxDaysAgo` against negative/NaN values, removed double `decodeURIComponent()` `URIError` crashes, escaped `LIKE` wildcards (`%`, `_`, `\`), added `COLLATE NOCASE` on `/rings`, prevented 5xx error leakage and duplicate error logs, guarded read-only cache dir creation, added `/v2/backup` alias, parallelized `/v2/stats/database/tables` (including `locations`), preserved query strings on `/api/v1` redirects, and cached additional heavy aggregate endpoints.
+
 ### Fixed (1.10.2)
 - Fixed `GET /v2/commodity/name/:commodityName` (`router/api/commodities.js`) returning `404` when per-commodity cache files are not generated, by falling back to `commodities.json`.
 - Fixed legacy `GET /api/v1{/*path}` redirect wildcard syntax (`index.js`) for `@koa/router` v15 (`path-to-regexp` v8) so `/api/v1/*` properly redirects to `/v2/*`.

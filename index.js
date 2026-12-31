@@ -39,19 +39,31 @@ const responseCache = new LRUCache({
 
 const CACHEABLE_ROUTE_TTLS = [
   { prefix: '/v2/commodities/top', ttl: 120 * 1000 },
+  { prefix: '/v2/systems/top', ttl: 120 * 1000 },
+  { prefix: '/v2/stations/top', ttl: 120 * 1000 },
   { prefix: '/v2/shipyard/ships', ttl: 120 * 1000 },
   { prefix: '/v2/outfitting/modules', ttl: 120 * 1000 },
+  { prefix: '/v2/mining/commodities', ttl: 120 * 1000 },
   { prefix: '/v2/stats/database/size', ttl: 60 * 1000 },
+  { prefix: '/v2/stats/stations/types', ttl: 120 * 1000 },
+  { prefix: '/v2/stats/stations/economies', ttl: 120 * 1000 },
   { prefix: '/v2/stats', ttl: 60 * 1000 },
   { prefix: '/v2/news/commodities', ttl: 60 * 1000 },
   { prefix: '/v2/mining/hotspots', ttl: 45 * 1000 },
   { prefix: '/v2/trade/loops', ttl: 45 * 1000 }
 ]
 
+const RATE_LIMIT_EXEMPT = new Set([
+  '/api/health',
+  '/v2/health',
+  '/api/health/database',
+  '/metrics'
+])
+
 function getCacheTtlForPath (reqPath) {
   const normalized = reqPath.replace(/^\/api(?=\/v2\/)/, '')
   for (const entry of CACHEABLE_ROUTE_TTLS) {
-    if (normalized === entry.prefix || normalized.startsWith(`${entry.prefix}?`)) {
+    if (normalized === entry.prefix) {
       return entry.ttl
     }
   }
@@ -60,6 +72,7 @@ function getCacheTtlForPath (reqPath) {
 
 logger.info('Loading libraries …')
 const router = require('./router')
+const dbAsync = require('./lib/db/db-async')
 const metrics = require('./lib/metrics')
 const { renderApiLandingHtml } = require('./lib/landing-page')
 
@@ -109,9 +122,9 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
     }
   })
 
-  // Global IP rate limiting via rate-limiter-flexible (skip health & internal metrics)
+  // Global IP rate limiting via rate-limiter-flexible (skip exact health & internal metrics routes)
   app.use(async (ctx, next) => {
-    if (!ctx.path.endsWith('/health') && ctx.path !== '/metrics') {
+    if (!RATE_LIMIT_EXEMPT.has(ctx.path)) {
       try {
         await apiRateLimiter.consume(ctx.ip)
       } catch (rateLimitErr) {
@@ -175,8 +188,8 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
       await next()
       return
     }
-    const cacheKey = ctx.originalUrl
-    const cached = responseCache.get(cacheKey)
+    const normalizedUrl = ctx.originalUrl.replace(/^\/api(?=\/v2\/)/, '')
+    const cached = responseCache.get(normalizedUrl)
     if (cached !== undefined) {
       ctx.set('X-Cache', 'HIT')
       ctx.type = cached.type
@@ -184,8 +197,13 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
       return
     }
     await next()
-    if (ctx.status === 200 && ctx.body !== undefined && !Buffer.isBuffer(ctx.body)) {
-      responseCache.set(cacheKey, {
+    if (
+      ctx.status === 200 &&
+      ctx.body !== undefined &&
+      !Buffer.isBuffer(ctx.body) &&
+      ctx.body?.status !== 'unavailable'
+    ) {
+      responseCache.set(normalizedUrl, {
         type: ctx.type || 'application/json',
         body: ctx.body
       }, { ttl })
@@ -225,12 +243,12 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
     ctx.body = await metrics.register.metrics()
   })
 
-  // Redirect all /v1 API routes to the new /v2 routes
-  // Note: In @koa/router v15+ (path-to-regexp v8), optional wildcard segment is {/*path} without a duplicate leading slash
+  // Redirect all /v1 API routes to the new /v2 routes (preserving query string)
   router.get('/api/v1{/*path}', async (ctx) => {
     const rawPath = ctx.params.path
     const subpath = Array.isArray(rawPath) ? rawPath.join('/') : (rawPath || '')
-    const newUrl = subpath ? `${EDDATA_API_BASE_URL}/v2/${subpath}` : `${EDDATA_API_BASE_URL}/v2/stats`
+    const qs = ctx.querystring ? `?${ctx.querystring}` : ''
+    const newUrl = subpath ? `${EDDATA_API_BASE_URL}/v2/${subpath}${qs}` : `${EDDATA_API_BASE_URL}/v2/stats${qs}`
     ctx.redirect(newUrl)
   })
 
@@ -251,17 +269,16 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
       await next()
     } catch (err) {
       metrics.errorsTotal.inc()
-      logger.error({ err, url: ctx.url, method: ctx.method }, 'Request error')
 
-      // Return appropriate error status
-      ctx.status = err.status || 500
+      const status = err.status || 500
+      ctx.status = status
       ctx.body = {
         status: 'error',
-        message: err.message || 'Internal server error',
+        message: status >= 500 ? 'Internal server error' : (err.message || 'Bad request'),
         timestamp: new Date().toISOString()
       }
 
-      // Still emit the error for logging
+      // Emit once so app.on('error') logs the full structured error without duplication
       ctx.app.emit('error', err, ctx)
     }
   })
@@ -270,11 +287,23 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
   app.use(router.routes())
   app.use(router.allowedMethods())
 
-  app.listen(EDDATA_API_LOCAL_PORT)
+  const httpServer = app.listen(EDDATA_API_LOCAL_PORT)
   logger.info(await printStats())
 
   logger.info(`EDData API service started on port ${EDDATA_API_LOCAL_PORT}`)
   logger.info(`URL: ${EDDATA_API_BASE_URL}`)
+
+  const shutdown = async (signal) => {
+    logger.info(`Received ${signal}. Graceful shutdown...`)
+    httpServer.close(async () => {
+      try { await dbAsync.destroy() } catch {}
+      process.exit(0)
+    })
+    setTimeout(() => process.exit(0), 5000).unref()
+  }
+
+  process.on('SIGINT', () => shutdown('SIGINT'))
+  process.on('SIGTERM', () => shutdown('SIGTERM'))
 })()
 
 process.on('exit', () => logger.info('Shutting down'))
@@ -291,17 +320,6 @@ process.on('uncaughtException', (e) => {
 process.on('unhandledRejection', (reason, promise) => {
   console.error('Unhandled Rejection at:', promise, 'reason:', reason)
   // Don't exit for unhandled rejections, just log them
-})
-
-// Graceful shutdown handling
-process.on('SIGINT', () => {
-  logger.info('Received SIGINT. Graceful shutdown...')
-  process.exit(0)
-})
-
-process.on('SIGTERM', () => {
-  logger.info('Received SIGTERM. Graceful shutdown...')
-  process.exit(0)
 })
 
 async function printStats () {

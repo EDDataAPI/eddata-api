@@ -442,7 +442,7 @@ module.exports = (router) => {
 
   // 4. GET /v2/system/name/:systemName/rings — all rings & hotspots in a star system
   const systemRingsHandler = async (ctx) => {
-    const systemName = decodeURIComponent(ctx.params.systemName || '').trim()
+    const systemName = String(ctx.params.systemName || '').trim()
     if (!systemName) {
       ctx.status = 400
       ctx.body = { error: 'systemName is required' }
@@ -458,13 +458,13 @@ module.exports = (router) => {
             ringClass, reserveLevel, innerRad, outerRad, massMT,
             distanceToArrival, updatedAt
           FROM locations.rings
-          WHERE systemName = @systemName
+          WHERE systemName = @systemName COLLATE NOCASE
           ORDER BY ringName ASC
         `, { systemName }),
         dbAsync.all(`
           SELECT ringName, commodity, hotspotCount, updatedAt
           FROM locations.ring_hotspots
-          WHERE systemName = @systemName
+          WHERE systemName = @systemName COLLATE NOCASE
           ORDER BY hotspotCount DESC
         `, { systemName })
       ])

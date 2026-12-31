@@ -56,7 +56,7 @@ module.exports = (router) => {
 
   // 2. GET /v2/shipyard/ship/:shipName
   const findShipHandler = async (ctx) => {
-    const shipName = decodeURIComponent(ctx.params.shipName || '').trim().toLowerCase()
+    const shipName = String(ctx.params.shipName || '').trim().toLowerCase()
     if (!shipName) {
       ctx.status = 400
       ctx.body = { error: 'shipName is required' }
@@ -182,7 +182,7 @@ module.exports = (router) => {
 
   // 4. GET /v2/outfitting/module/:moduleName
   const findModuleHandler = async (ctx) => {
-    const moduleName = decodeURIComponent(ctx.params.moduleName || '').trim().toLowerCase()
+    const moduleName = String(ctx.params.moduleName || '').trim().toLowerCase()
     if (!moduleName) {
       ctx.status = 400
       ctx.body = { error: 'moduleName is required' }

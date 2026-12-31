@@ -255,7 +255,7 @@ module.exports = (router) => {
         c.stockBracket,
         c.updatedAt
       FROM stations.stations s
-        LEFT JOIN trade.commodities c ON s.marketId = c.marketId 
+        INNER JOIN trade.commodities c ON s.marketId = c.marketId
       WHERE s.systemAddress = @systemAddress
         AND s.stationName = @stationName COLLATE NOCASE
       ORDER BY commodityName ASC`,
@@ -272,18 +272,24 @@ module.exports = (router) => {
     if (!system) return NotFoundResponse(ctx, 'System not found')
     const { systemX, systemY, systemZ } = system
 
-    let { maxDistance = DEFAULT_NEARBY_SYSTEMS_DISTANCE } = ctx.query
-
-    if (maxDistance > MAX_NEARBY_SYSTEMS_DISTANCE) { maxDistance = MAX_NEARBY_SYSTEMS_DISTANCE }
-    // Input validation and sanitization
-    if (maxDistance && (isNaN(maxDistance) || maxDistance < 0 || maxDistance > 500)) {
-      ctx.status = 400
-      ctx.body = { error: 'Invalid maxDistance parameter. Must be between 0 and 500.' }
-      return
+    const rawMaxDistance = ctx.query.maxDistance
+    let maxDistance = DEFAULT_NEARBY_SYSTEMS_DISTANCE
+    if (rawMaxDistance !== undefined) {
+      const trimmed = String(rawMaxDistance).trim()
+      const parsed = trimmed === '' ? NaN : Number(trimmed)
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_NEARBY_SYSTEMS_DISTANCE) {
+        ctx.status = 400
+        ctx.body = { error: `Invalid maxDistance parameter. Must be between 0 and ${MAX_NEARBY_SYSTEMS_DISTANCE}.` }
+        return
+      }
+      maxDistance = Math.floor(parsed)
     }
-    maxDistance = parseInt(maxDistance, 10)
 
     const nearbySectors = getNearbySystemSectors(systemX, systemY, systemZ, maxDistance)
+    if (nearbySectors.length === 0) {
+      ctx.body = []
+      return
+    }
     const nearbySystems = await dbAsync.all(`
       SELECT
         *,

@@ -257,7 +257,6 @@ const refreshStatsHandler = async (ctx, next) => {
     ctx.body = {
       status: 'error',
       message: 'Failed to trigger stats refresh',
-      error: error.message,
       timestamp: new Date().toISOString()
     }
   }
@@ -366,48 +365,49 @@ router.get('/v2/stats/database/size', databaseSizeHandler)
 // Detailed table statistics
 const tableStatsHandler = async (ctx, next) => {
   try {
-    const [systemsTables, stationsTables, tradeTables] = await Promise.all([
+    const [systemsTables, locationsTables, stationsTables, tradeTables] = await Promise.all([
       dbAsync.all(`
-        SELECT name as tableName, 
-               'systems' as database
-        FROM systems.sqlite_master 
+        SELECT name as tableName, 'systems' as database
+        FROM systems.sqlite_master
         WHERE type='table' AND name NOT LIKE 'sqlite_%'
       `),
       dbAsync.all(`
-        SELECT name as tableName,
-               'stations' as database 
-        FROM stations.sqlite_master 
+        SELECT name as tableName, 'locations' as database
+        FROM locations.sqlite_master
         WHERE type='table' AND name NOT LIKE 'sqlite_%'
       `),
       dbAsync.all(`
-        SELECT name as tableName,
-               'trade' as database
-        FROM trade.sqlite_master 
+        SELECT name as tableName, 'stations' as database
+        FROM stations.sqlite_master
+        WHERE type='table' AND name NOT LIKE 'sqlite_%'
+      `),
+      dbAsync.all(`
+        SELECT name as tableName, 'trade' as database
+        FROM trade.sqlite_master
         WHERE type='table' AND name NOT LIKE 'sqlite_%'
       `)
     ])
 
-    const allTables = [...systemsTables, ...stationsTables, ...tradeTables]
-    const tableDetails = []
+    const allTables = [...systemsTables, ...locationsTables, ...stationsTables, ...tradeTables]
+      .filter(t => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(t.tableName))
 
-    for (const table of allTables) {
+    const tableDetails = await Promise.all(allTables.map(async (table) => {
       try {
-        const countResult = await dbAsync.get(`SELECT COUNT(*) as count FROM ${table.database}.${table.tableName}`)
-        tableDetails.push({
+        const countResult = await dbAsync.get(`SELECT COUNT(*) as count FROM "${table.database}"."${table.tableName}"`)
+        return {
           database: table.database,
           tableName: table.tableName,
           recordCount: countResult?.count || 0
-        })
+        }
       } catch (err) {
         console.warn(`Could not get count for ${table.database}.${table.tableName}:`, err.message)
-        tableDetails.push({
+        return {
           database: table.database,
           tableName: table.tableName,
-          recordCount: 0,
-          error: err.message
-        })
+          recordCount: 0
+        }
       }
-    }
+    }))
 
     ctx.body = {
       tables: tableDetails,
@@ -495,7 +495,7 @@ const stationEconomiesStatsHandler = async (ctx) => {
 router.get('/api/v2/stats/stations/economies', stationEconomiesStatsHandler)
 router.get('/v2/stats/stations/economies', stationEconomiesStatsHandler)
 
-router.get('/api/v2/backup', async (ctx, next) => {
+const backupHandler = async (ctx, next) => {
   try {
     const backupsPath = path.join(EDDATA_BACKUP_DIR, 'backup.json')
     const downloadsPath = path.join(EDDATA_DOWNLOADS_DIR, 'downloads.json')
@@ -542,7 +542,10 @@ router.get('/api/v2/backup', async (ctx, next) => {
       message: 'Backup information temporarily unavailable'
     }
   }
-})
+}
+
+router.get('/api/v2/backup', backupHandler)
+router.get('/v2/backup', backupHandler)
 
 routes.health(router)
 routes.news(router)

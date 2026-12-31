@@ -105,8 +105,11 @@ module.exports = (router) => {
       maxDistance = null
     } = ctx.query
 
-    // Enforce maximum age limit (trading data older than 2 weeks is unreliable)
-    maxDaysAgo = Math.min(parseInt(maxDaysAgo, 10) || DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE)
+    // Enforce valid age range (1..MAX_RESULTS_AGE days)
+    const parsedMaxDays = parseInt(maxDaysAgo, 10)
+    maxDaysAgo = Number.isFinite(parsedMaxDays) && parsedMaxDays > 0
+      ? Math.min(parsedMaxDays, MAX_RESULTS_AGE)
+      : DEFAULT_MAX_RESULTS_AGE
     minVolume = parsePositiveInt(minVolume, 1)
     minPrice = parsePositiveInt(minPrice, 1)
     const safeLimit = Math.min(
@@ -225,8 +228,11 @@ module.exports = (router) => {
       maxDistance = null
     } = ctx.query
 
-    // Enforce maximum age limit (trading data older than 2 weeks is unreliable)
-    maxDaysAgo = Math.min(parseInt(maxDaysAgo, 10) || DEFAULT_MAX_RESULTS_AGE, MAX_RESULTS_AGE)
+    // Enforce valid age range (1..MAX_RESULTS_AGE days)
+    const parsedMaxDays = parseInt(maxDaysAgo, 10)
+    maxDaysAgo = Number.isFinite(parsedMaxDays) && parsedMaxDays > 0
+      ? Math.min(parsedMaxDays, MAX_RESULTS_AGE)
+      : DEFAULT_MAX_RESULTS_AGE
     const safeLimit = Math.min(
       Math.max(parsePositiveInt(limit, DEFAULT_COMMODITY_SORTED_RESULTS) || DEFAULT_COMMODITY_SORTED_RESULTS, 1),
       MAX_COMMODITY_SORTED_RESULTS
