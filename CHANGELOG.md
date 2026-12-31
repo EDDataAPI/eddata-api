@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added (1.12.0) — Optional Partner API Keys (`X-EDData-Key`)
+- Added optional `X-EDData-Key` partner/developer key support (`lib/api-keys.js`, `index.js`, `lib/consts.js`, `lib/metrics.js`, `lib/openapi.js`):
+  - Configured via `EDDATA_API_KEYS` (`app:secret,app2:secret`, verified via `crypto.timingSafeEqual`).
+  - Public requests without a key continue to work unchanged (`180 req/min`, `X-RateLimit-Tier: public`).
+  - Authenticated partner requests receive an elevated rate limit (`600 req/min`, configurable via `EDDATA_API_PARTNER_RATE_LIMIT`, `X-RateLimit-Tier: partner`) and per-app Prometheus telemetry (`eddata_api_partner_requests_total`).
+  - Invalid `X-EDData-Key` headers return `401 Unauthorized`.
+  - Added `X-EDData-Key` to CORS `allowHeaders` and documented `ApiKeyAuth` in OpenAPI 3.1.0.
+
 ### Security & Fixed (1.11.0) — Deep Audit Hardening & SQLite Worker Tuning
 - **CRITICAL DoS/OOM Fix (`router/api/systems.js`, `lib/system-sectors.js`):** Fixed single-request infinite loop / OOM crash on `/v2/system/.../nearby?maxDistance=` (`NaN !== NaN` loop) by strictly validating finite numeric `maxDistance`, replacing the `while` loop with a bounded `for` loop, and removing unused `nearbySectorsAsRawValues`.
 - **Rate-Limit & `/metrics` Hardening (`index.js`, `lib/metrics.js`):** Replaced `ctx.path.endsWith('/health')` bypass with an exact `RATE_LIMIT_EXEMPT` allowlist and restricted `/metrics` to private/loopback socket IPs without proxy headers.

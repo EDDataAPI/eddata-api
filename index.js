@@ -11,6 +11,7 @@ const {
   EDDATA_API_DEFAULT_CACHE_CONTROL,
   EDDATA_API_BASE_URL,
   EDDATA_API_LOCAL_PORT,
+  EDDATA_API_PARTNER_RATE_LIMIT,
   EDDATA_CACHE_DIR
 } = require('./lib/consts')
 
@@ -30,6 +31,7 @@ const { LRUCache } = require('lru-cache')
 const { RateLimiterMemory } = require('rate-limiter-flexible')
 
 const apiRateLimiter = new RateLimiterMemory({ points: 180, duration: 60 })
+const partnerRateLimiter = new RateLimiterMemory({ points: EDDATA_API_PARTNER_RATE_LIMIT, duration: 60 })
 
 // Short-lived in-memory response cache for expensive aggregate GET endpoints
 const responseCache = new LRUCache({
@@ -74,6 +76,7 @@ logger.info('Loading libraries …')
 const router = require('./router')
 const dbAsync = require('./lib/db/db-async')
 const metrics = require('./lib/metrics')
+const { resolvePartnerKey } = require('./lib/api-keys')
 const { renderApiLandingHtml } = require('./lib/landing-page')
 
 ;(async () => {
@@ -100,7 +103,7 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
     },
     credentials: true,
     allowMethods: ['GET', 'POST', 'OPTIONS'],
-    allowHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'X-Admin-Token'],
+    allowHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'X-Admin-Token', 'X-EDData-Key'],
     maxAge: 86400
   }))
 
@@ -122,11 +125,30 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
     }
   })
 
-  // Global IP rate limiting via rate-limiter-flexible (skip exact health & internal metrics routes)
+  // Optional X-EDData-Key partner authentication & tiered rate limiting
   app.use(async (ctx, next) => {
     if (!RATE_LIMIT_EXEMPT.has(ctx.path)) {
+      const providedKey = ctx.get('X-EDData-Key')
+      let limiter = apiRateLimiter
+      let limitKey = ctx.ip
+      let tier = 'public'
+
+      if (providedKey) {
+        const match = resolvePartnerKey(providedKey)
+        if (!match.valid) {
+          ctx.status = 401
+          ctx.body = { status: 'unauthorized', message: 'Invalid X-EDData-Key' }
+          return
+        }
+        ctx.state.partnerApp = match.app
+        limiter = partnerRateLimiter
+        limitKey = `partner:${match.app}:${ctx.ip}`
+        tier = 'partner'
+      }
+
+      ctx.set('X-RateLimit-Tier', tier)
       try {
-        await apiRateLimiter.consume(ctx.ip)
+        await limiter.consume(limitKey)
       } catch (rateLimitErr) {
         metrics.rateLimitedTotal.inc()
         ctx.set('Retry-After', String(Math.ceil((rateLimitErr.msBeforeNext || 1000) / 1000)))
@@ -151,6 +173,9 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
         status: String(ctx.status || 500)
       }
       metrics.httpRequestsTotal.inc(labels)
+      if (ctx.state.partnerApp) {
+        metrics.partnerRequestsTotal.inc({ app: ctx.state.partnerApp, status: labels.status })
+      }
       endTimer(labels)
     }
   })
