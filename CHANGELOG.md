@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.10.2)
+- Fixed `GET /v2/commodity/name/:commodityName` (`router/api/commodities.js`) returning `404` when per-commodity cache files are not generated, by falling back to `commodities.json`.
+- Fixed legacy `GET /api/v1{/*path}` redirect wildcard syntax (`index.js`) for `@koa/router` v15 (`path-to-regexp` v8) so `/api/v1/*` properly redirects to `/v2/*`.
+- Added `/v2/commodities/top` to the in-memory LRU response cache (`120s` TTL) to eliminate repeated 5s SQLite aggregations.
+
 ### Fixed (1.10.1)
 - Fixed CommonJS interop for `koa-etag` / `koa-conditional-get` (`mod.default || mod`) in `index.js` under Node.js 26.
 

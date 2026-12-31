@@ -38,6 +38,7 @@ const responseCache = new LRUCache({
 })
 
 const CACHEABLE_ROUTE_TTLS = [
+  { prefix: '/v2/commodities/top', ttl: 120 * 1000 },
   { prefix: '/v2/shipyard/ships', ttl: 120 * 1000 },
   { prefix: '/v2/outfitting/modules', ttl: 120 * 1000 },
   { prefix: '/v2/stats/database/size', ttl: 60 * 1000 },
@@ -225,10 +226,11 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
   })
 
   // Redirect all /v1 API routes to the new /v2 routes
-  // Note: In @koa/router v15+, we use a wildcard matcher
-  router.get('/api/v1/{/*path}', async (ctx) => {
-    const path = ctx.params.path || ''
-    const newUrl = `${EDDATA_API_BASE_URL}/v2/${path}`
+  // Note: In @koa/router v15+ (path-to-regexp v8), optional wildcard segment is {/*path} without a duplicate leading slash
+  router.get('/api/v1{/*path}', async (ctx) => {
+    const rawPath = ctx.params.path
+    const subpath = Array.isArray(rawPath) ? rawPath.join('/') : (rawPath || '')
+    const newUrl = subpath ? `${EDDATA_API_BASE_URL}/v2/${subpath}` : `${EDDATA_API_BASE_URL}/v2/stats`
     ctx.redirect(newUrl)
   })
 

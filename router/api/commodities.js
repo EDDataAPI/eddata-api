@@ -51,8 +51,26 @@ module.exports = (router) => {
         return NotFoundResponse(ctx, 'Commodity name invalid length')
       }
       const pathToFile = path.join(EDDATA_CACHE_DIR, 'commodities', commodityName, `${commodityName}.json`)
-      const data = await fsPromises.readFile(pathToFile, 'utf8')
-      ctx.body = JSON.parse(data)
+      try {
+        const data = await fsPromises.readFile(pathToFile, 'utf8')
+        ctx.body = JSON.parse(data)
+        return
+      } catch (fileErr) {
+        if (fileErr.code !== 'ENOENT') throw fileErr
+      }
+
+      // Fallback to aggregated commodities.json report when per-commodity cache files are not generated
+      const reportRaw = await fsPromises.readFile(COMMODITIES_REPORT, 'utf8')
+      const report = JSON.parse(reportRaw)
+      const list = Array.isArray(report) ? report : (report.commodities || [])
+      const match = list.find((c) => {
+        const key = String(c.commodityName || c.symbol || c.name || '').toLowerCase().replace(/[^a-z0-9]/g, '')
+        return key === commodityName
+      })
+      if (!match) {
+        return NotFoundResponse(ctx, 'Commodity not found')
+      }
+      ctx.body = match
     } catch (error) {
       if (error.code === 'ENOENT') {
         return NotFoundResponse(ctx, 'Commodity not found')
