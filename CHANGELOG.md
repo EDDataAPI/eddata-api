@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security (1.9.1)
+- Added `SECURITY.md` and `.github/dependabot.yml` (npm, docker, github-actions).
+- Hardened production `Dockerfile` (`apt-get upgrade -y` and stripped unused global `npm`/`corepack`/`yarn` binaries from the runtime stage to eliminate bundled `node-tar`/`glob`/`minimatch` Trivy CVEs).
+- Configured `ignore-unfixed: true` on Trivy image scans in `.github/workflows/docker-publish.yml`.
+
 ### Added (1.9.0)
 - Added a sleek dark Elite-Dangerous-styled HTML landing page (`lib/landing-page.js`) served on `GET /` (`https://api.eddata.app/`) for browser requests (`Accept: text/html`), featuring live database stats and clickable quick-test links for v2 endpoints & OpenAPI specs while keeping `text/plain` responses for `fetch`/`curl` and `/?format=text`.
 - Suppressed noisy `npm notice` update banners during Docker builds via `ENV npm_config_update_notifier=false`.
