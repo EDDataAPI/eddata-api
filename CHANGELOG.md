@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed (1.12.1)
+- Replaced deprecated `koa-etag` with `@koa/etag` (`^5.0.2`) in `package.json` and `index.js` to eliminate startup deprecation warnings.
+
 ### Added (1.12.0) — Optional Partner API Keys (`X-EDData-Key`)
 - Added optional `X-EDData-Key` partner/developer key support (`lib/api-keys.js`, `index.js`, `lib/consts.js`, `lib/metrics.js`, `lib/openapi.js`):
   - Configured via `EDDATA_API_KEYS` (`app:secret,app2:secret`, verified via `crypto.timingSafeEqual`).
