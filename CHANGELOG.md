@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed (1.12.1)
+- Mapped external EDSM upstream errors (`lib/edsm.js`, `index.js`) to proper gateway status codes (`502 Bad Gateway` for upstream errors/502, `503 Service Unavailable` with `Retry-After: 30` for upstream 503/429, `504 Gateway Timeout` for timeouts) instead of `500 Internal Server Error`, and logged them at `warn` level.
+
 ### Changed (1.12.1)
 - Replaced deprecated `koa-etag` with `@koa/etag` (`^5.0.2`) in `package.json` and `index.js` to eliminate startup deprecation warnings.
 

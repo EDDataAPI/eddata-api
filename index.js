@@ -279,13 +279,14 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
 
   // Global error handler (redact sensitive headers before logging)
   app.on('error', (err, ctx) => {
-    logger.error({
+    const logFn = err?.upstream ? logger.warn.bind(logger) : logger.error.bind(logger)
+    logFn({
       err,
       url: ctx?.url,
       method: ctx?.method,
       status: ctx?.status,
       userAgent: ctx?.headers?.['user-agent']
-    }, 'Application error')
+    }, err?.upstream ? 'Upstream service error' : 'Application error')
   })
 
   // Error handling middleware for actual errors (500s) - must be BEFORE routes
@@ -297,9 +298,14 @@ const { renderApiLandingHtml } = require('./lib/landing-page')
 
       const status = err.status || 500
       ctx.status = status
+      if (status === 503 && err.upstream) {
+        ctx.set('Retry-After', '30')
+      }
       ctx.body = {
         status: 'error',
-        message: status >= 500 ? 'Internal server error' : (err.message || 'Bad request'),
+        message: err.expose
+          ? (err.message || 'Upstream service error')
+          : (status >= 500 ? 'Internal server error' : (err.message || 'Bad request')),
         timestamp: new Date().toISOString()
       }
 
