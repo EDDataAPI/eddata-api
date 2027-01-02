@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- Updated `@koa/router` to `^16.1.0`, `lru-cache` to `^11.6.9`, and refreshed transitive dependencies in `package-lock.json` (`npm audit` = 0 vulnerabilities).
+
 ### Fixed (1.12.1)
 - Mapped external EDSM upstream errors (`lib/edsm.js`, `index.js`) to proper gateway status codes (`502 Bad Gateway` for upstream errors/502, `503 Service Unavailable` with `Retry-After: 30` for upstream 503/429, `504 Gateway Timeout` for timeouts) instead of `500 Internal Server Error`, and logged them at `warn` level.
 
